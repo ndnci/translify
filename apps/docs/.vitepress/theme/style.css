@@ -1,0 +1,8 @@
+/* Home feature icons are inline Tabler SVGs; tint them with the brand color. */
+.VPFeature .icon {
+  color: var(--vp-c-brand-1);
+}
+.VPFeature .icon svg {
+  width: 24px;
+  height: 24px;
+}
