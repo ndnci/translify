@@ -14,6 +14,7 @@
     "@ndnci/translify-ai": "workspace:*"
   },
   "devDependencies": {
+    "@tabler/icons-vue": "^3.57.0",
     "vitepress": "^1.5.0",
     "vue": "^3.5.13"
   }

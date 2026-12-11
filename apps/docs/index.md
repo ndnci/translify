@@ -10,13 +10,16 @@ hero:
   image:
     src: /logo.png
     alt: Translify
-  actions:
-    - theme: brand
-      text: Get Started
-      link: /guide/installation
-    - theme: alt
-      text: View on GitHub
-      link: https://github.com/ndnci/translify
+
+heroActions:
+  - theme: brand
+    text: Get started
+    link: /guide/installation
+    icon: rocket
+  - theme: alt
+    text: View on GitHub
+    link: https://github.com/ndnci/translify
+    icon: github
 
 features:
   - icon:

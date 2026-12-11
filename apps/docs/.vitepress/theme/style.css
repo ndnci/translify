@@ -6,3 +6,66 @@
   width: 24px;
   height: 24px;
 }
+
+/* Hero buttons with icons (HeroActions.vue), drawn like the theme's own. */
+.tl-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 24px;
+}
+.VPHero.has-image .tl-hero-actions {
+  justify-content: center;
+}
+@media (min-width: 640px) {
+  .tl-hero-actions {
+    padding-top: 32px;
+  }
+}
+@media (min-width: 960px) {
+  .VPHero.has-image .tl-hero-actions {
+    justify-content: flex-start;
+  }
+}
+.tl-hero-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  padding: 0 20px;
+  line-height: 38px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition:
+    color 0.25s,
+    border-color 0.25s,
+    background-color 0.25s;
+}
+.tl-hero-action.brand {
+  border-color: var(--vp-button-brand-border);
+  color: var(--vp-button-brand-text);
+  background-color: var(--vp-button-brand-bg);
+}
+.tl-hero-action.brand:hover {
+  border-color: var(--vp-button-brand-hover-border);
+  color: var(--vp-button-brand-hover-text);
+  background-color: var(--vp-button-brand-hover-bg);
+}
+.tl-hero-action.alt {
+  border-color: var(--vp-button-alt-border);
+  color: var(--vp-button-alt-text);
+  background-color: var(--vp-button-alt-bg);
+}
+.tl-hero-action.alt:hover {
+  border-color: var(--vp-button-alt-hover-border);
+  color: var(--vp-button-alt-hover-text);
+  background-color: var(--vp-button-alt-hover-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tl-hero-action {
+    transition: none;
+  }
+}

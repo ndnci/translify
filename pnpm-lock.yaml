@@ -112,6 +112,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ai
     devDependencies:
+      '@tabler/icons-vue':
+        specifier: ^3.57.0
+        version: 3.57.0(vue@3.5.34(typescript@5.9.3))
       vitepress:
         specifier: ^1.5.0
         version: 1.6.4(@algolia/client-search@5.52.1)(@types/node@22.19.19)(postcss@8.5.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.9.3)
@@ -1474,6 +1477,14 @@ packages:
 
   '@swc/helpers@0.5.15':
     resolution: {integrity: sha512-JQ5TuMi45Owi4/BIMAJBoSQoOJu12oOk/gADqlcUL9JEdHB8vyjUSsxqeNXnmXHjYKMi2WcYtezGEEhqUI/E2g==}
+
+  '@tabler/icons-vue@3.57.0':
+    resolution: {integrity: sha512-oHHu5jgP2lO1WFNWsbHRHz5FQ5yPU28TGuIH/tvH60HaxTYRjKoIHdkyTyVVkkGdDlSJoQrzjtEjevxm2Juklw==}
+    peerDependencies:
+      vue: '>=3.0.1'
+
+  '@tabler/icons@3.57.0':
+    resolution: {integrity: sha512-hopwQR9//iYIT/f6eyoDuXRkE2T9HuaX7EnAWytzEXlzCDll4OC676pPLiUsnNwg0WuLO1YHPvkUlDZ3wwE3Ow==}
 
   '@turbo/darwin-64@2.9.14':
     resolution: {integrity: sha512-t7QiPflaEyBE4oayeZtSmu4mEfjgIrcNlNNl1z1dmIVPqEdtA7+CfTf8d7KXsOGPh6aNgWjKxyvQg9uGfDQF+A==}
@@ -4890,6 +4901,13 @@ snapshots:
   '@swc/helpers@0.5.15':
     dependencies:
       tslib: 2.8.1
+
+  '@tabler/icons-vue@3.57.0(vue@3.5.34(typescript@5.9.3))':
+    dependencies:
+      '@tabler/icons': 3.57.0
+      vue: 3.5.34(typescript@5.9.3)
+
+  '@tabler/icons@3.57.0': {}
 
   '@turbo/darwin-64@2.9.14':
     optional: true
