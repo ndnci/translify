@@ -1,3 +1,4 @@
+// Sample translations, not English. cspell:ignore français
 import { describe, expect, it } from 'vitest';
 import {
   COUNTRIES,

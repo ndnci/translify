@@ -1,3 +1,5 @@
+<!-- Sample translations, not English. cspell:ignore actualites propos -->
+
 # Application Runtime
 
 Translify can be the translation runtime used by your application as well as the

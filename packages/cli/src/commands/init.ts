@@ -1,3 +1,4 @@
+// Sample translations, not English. cspell:ignore actualites propos
 import { writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';

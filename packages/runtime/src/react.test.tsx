@@ -1,3 +1,4 @@
+// Sample translations, not English. cspell:ignore Salut
 import { describe, expect, it } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { createI18n } from './index.js';

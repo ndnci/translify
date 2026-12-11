@@ -1,3 +1,4 @@
+// Sample translations, not English. cspell:ignore actualites neuigkeiten propos
 import { describe, expect, it } from 'vitest';
 import { createI18nRouter } from './routing.js';
 

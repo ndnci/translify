@@ -1,3 +1,5 @@
+<!-- Sample translations, not English. cspell:ignore actualites propos -->
+
 # Configuration
 
 Translify uses a `translify.config.ts` (or `.js`, `.json`) at your project root.

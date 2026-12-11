@@ -1,3 +1,4 @@
+// Sample translations, not English. cspell:ignore Salut
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
