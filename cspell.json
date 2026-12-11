@@ -75,6 +75,7 @@
     "vérifier"
   ],
   "ignorePaths": [
+    "cspell.json",
     "pnpm-lock.yaml",
     "packages/cli/src/locales/data.json",
     "apps/demo-nextjs/messages/!(en).json",
