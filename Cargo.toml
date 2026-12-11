@@ -1,0 +1,58 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT"
+repository = "https://github.com/ndnci/translify"
+homepage = "https://ndnci.github.io/translify/"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unwrap_used = "warn"
+expect_used = "warn"
+
+[workspace.dependencies]
+translify-config = { path = "crates/translify-config" }
+translify-core = { path = "crates/translify-core" }
+translify-ai = { path = "crates/translify-ai" }
+
+anstream = "1.0"
+anstyle = "1.0"
+anyhow = "1.0"
+clap = { version = "4.6", features = ["derive"] }
+globset = "0.4"
+ignore = "0.4"
+indexmap = { version = "2.14", features = ["serde"] }
+oxc_allocator = "0.162"
+oxc_ast = "0.162"
+oxc_ast_visit = "0.162"
+oxc_parser = "0.162"
+oxc_semantic = "0.162"
+oxc_span = "0.162"
+rayon = "1.11"
+regex = "1.13"
+schemars = { version = "1.2", features = ["indexmap2"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["preserve_order"] }
+serde_norway = "0.9"
+sha2 = "0.11"
+tempfile = "3"
+thiserror = "2.0"
+ureq = { version = "3.6", features = ["json"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = "symbols"
+panic = "abort"
