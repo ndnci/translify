@@ -10,7 +10,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
+  # The npm package (runtime library and launcher), the demo and the documentation site.
   ci:
     name: CI
     runs-on: ubuntu-latest
@@ -52,6 +59,63 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
+      - name: The npm launcher runs
+        # Without a platform package it must explain how to get one.
+        run: node packages/cli/bin/translify.js --version 2>&1 | grep -q "no translify binary for"
+
+  # The Rust workspace (crates/): formatting, lints, tests on every released platform, the
+  # minimum Rust version and the dependency policy (deny.toml).
+  rust-checks:
+    name: Rust formatting and lints
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  rust-tests:
+    name: Rust tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      # Includes the check that apps/docs/public/schema/config.json is current.
+      - run: cargo test --workspace --locked --no-fail-fast
+
+  rust-msrv:
+    name: Minimum Rust version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          rustup toolchain install "$msrv" --profile minimal
+          cargo +"$msrv" check --workspace --all-targets --locked
+
+  rust-deny:
+    name: Licences and advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
   # Code, comments and documentation are written in English (cspell.json).
   spelling:
     name: Spelling
@@ -68,7 +132,7 @@ jobs:
   # The required check of the main ruleset: one stable name, whatever jobs run above.
   ok:
     name: CI ok
-    needs: [ci, spelling]
+    needs: [ci, rust-checks, rust-tests, rust-msrv, rust-deny, spelling]
     if: always()
     runs-on: ubuntu-latest
     permissions:

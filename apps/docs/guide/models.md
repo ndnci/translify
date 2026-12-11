@@ -1,7 +1,7 @@
 # Choosing an AI model
 
 Translation workloads are usually high-volume and easy to evaluate on a fixed
-catalogue. Start with the inexpensive option, then compare terminology,
+catalog. Start with the inexpensive option, then compare terminology,
 placeholder preservation, JSON validity, latency, and total cost on your own
 messages before moving to a larger model.
 
@@ -11,14 +11,13 @@ messages before moving to a larger model.
 
 Use `deepseek/deepseek-v4-flash` when cost is the priority:
 
-```ts
-ai_translation: {
-  enabled: true,
-  provider: 'openrouter',
-  openrouter_api_key: process.env.OPENROUTER_API_KEY,
-  model: 'deepseek/deepseek-v4-flash',
-}
+```yaml
+ai:
+  provider: openrouter
+  model: deepseek/deepseek-v4-flash
 ```
+
+with the key in `OPENROUTER_API_KEY`.
 
 OpenRouter describes DeepSeek V4 Flash as an efficiency-optimized,
 high-throughput model with strong performance and a one-million-token context
@@ -32,14 +31,13 @@ This is also the default model shown in the browser translator.
 
 Use `gpt-5.6-luna` when calling OpenAI directly:
 
-```ts
-ai_translation: {
-  enabled: true,
-  provider: 'openai',
-  openai_api_key: process.env.OPENAI_API_KEY,
-  model: 'gpt-5.6-luna',
-}
+```yaml
+ai:
+  provider: openai
+  model: gpt-5.6-luna
 ```
+
+with the key in `OPENAI_API_KEY`.
 
 The
 [official OpenAI model page](https://developers.openai.com/api/docs/models/gpt-5.6-luna)

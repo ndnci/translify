@@ -1,42 +1,50 @@
 # Architecture
 
-Translify is a Turborepo monorepo with one published CLI package and several
-internal packages. The CLI layer stays thin; the real work lives in focused
-packages that can be tested independently.
+The repository holds two products: the `translify` command, written in Rust, and
+the npm package `@ndnci/translify`, the application runtime written in
+TypeScript, which also installs the command.
 
-## Packages
+## Rust crates
 
-| Package                   | Responsibility                                  |
-| ------------------------- | ----------------------------------------------- |
-| `@ndnci/translify`        | CLI commands, output, and command orchestration |
-| `@ndnci/translify-core`   | Scanning, parsing, extraction, sync, detection  |
-| `@ndnci/translify-config` | Config loading, validation, and defaults        |
-| `@ndnci/translify-ai`     | AI translation providers and batching           |
-| `@ndnci/translify-shared` | Shared types, errors, constants, and utilities  |
+| Crate              | Responsibility                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------- |
+| `translify-config` | Reading `.translify/config.yml` and `.env`, the JSON Schema, converting Translify 1 configurations |
+| `translify-core`   | Finding files, extracting keys and hardcoded text (with oxc), catalogs, checks and fixes           |
+| `translify-ai`     | OpenAI and OpenRouter requests: translating catalogs, reviewing translations                       |
+| `translify-cli`    | The `translify` command: options, output, reports, the studio and `upgrade`                        |
 
-## Data Flow
+Most commands follow the same steps:
 
-Most commands follow the same shape:
+1. find the project (`.translify/config.yml` here or above) and read its
+   configuration;
+2. find the source files and the catalogs with the configured globs;
+3. extract the keys used in the code and read the catalogs;
+4. run the command's check or fix;
+5. print the result, write a report or write the catalogs.
 
-1. Resolve and validate `translify.config.*`
-2. Scan source files and translation files
-3. Load JSON translation files
-4. Run the command-specific engine
-5. Print a report or write deterministic changes
+A fix never rewrites more than it changes: catalogs keep their indentation, line
+endings and key order, and a source file is edited only where the hardcoded text
+was.
 
-## AI Translation
+## npm packages
 
-AI providers implement `BaseTranslationProvider` in `packages/ai`. Current
-providers are:
+| Package                       | Responsibility                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| `@ndnci/translify`            | The runtime library (`/vanilla`, `/react`, `/next`, `/server`, ...) and the `translify` launcher |
+| `@ndnci/translify-runtime`    | Internal: the runtime's source, bundled into `@ndnci/translify`                                  |
+| `@ndnci/translify-<platform>` | Published by the release workflow: the binary for one platform                                   |
 
-- `OpenAIProvider`
-- `OpenRouterProvider`
+The launcher (`packages/cli/bin/translify.js`) finds the binary in the platform
+package that npm installed as an optional dependency and runs it.
 
-`translateMissingKeys()` handles batching, split-file matching, optional
-verification, values-only prompts, and usage aggregation before the CLI writes
-results.
+## Applications
 
-## More Detail
+- `apps/docs`: this site (VitePress), with the browser translator.
+- `apps/demo-nextjs`: a Next.js application using the runtime.
 
-The full architecture notes live in the repository at
-[`docs/ARCHITECTURE.md`](https://github.com/ndnci/translify/blob/main/docs/ARCHITECTURE.md).
+## Releases
+
+A `vX.Y.Z` tag starts `.github/workflows/release.yml`: it builds the binary for
+every platform, publishes a GitHub release with the archives, their checksums
+and the installers, then the npm packages. `container.yml` publishes the Docker
+image.

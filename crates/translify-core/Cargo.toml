@@ -1,0 +1,35 @@
+[package]
+name = "translify-core"
+description = "Translify's engine: scanning, key extraction, catalogs, detections and fixes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+fancy-regex.workspace = true
+globset.workspace = true
+ignore.workspace = true
+indexmap.workspace = true
+oxc_allocator.workspace = true
+oxc_ast.workspace = true
+oxc_ast_visit.workspace = true
+oxc_parser.workspace = true
+oxc_semantic.workspace = true
+oxc_span.workspace = true
+rayon.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+translify-config.workspace = true
+unicode-normalization = "0.1.26"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

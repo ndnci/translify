@@ -5,7 +5,7 @@ const cliVersion = getCliVersion();
 
 export default defineConfig({
   title: 'Translify',
-  description: 'Intelligent i18n CLI — extract, sync, detect, and translate your app',
+  description: 'Check, fix, translate and review the translations of your app',
   lang: 'en-US',
   base: '/translify/',
 
@@ -13,7 +13,13 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/png', href: '/translify/logo.png' }],
     ['meta', { name: 'og:type', content: 'website' }],
     ['meta', { name: 'og:title', content: 'Translify' }],
-    ['meta', { name: 'og:description', content: 'Intelligent i18n CLI for modern web apps' }],
+    [
+      'meta',
+      {
+        name: 'og:description',
+        content: 'Check, fix, translate and review the translations of your app',
+      },
+    ],
     ['meta', { name: 'og:image', content: 'https://ndnci.github.io/translify/logo.png' }],
   ],
 
@@ -23,7 +29,7 @@ export default defineConfig({
 
     nav: [
       { text: 'Guide', link: '/guide/installation' },
-      { text: 'Commands', link: '/commands/audit' },
+      { text: 'Commands', link: '/commands/' },
       { text: 'Translator', link: '/translator' },
       { text: 'Config', link: '/guide/configuration' },
       {
@@ -45,6 +51,7 @@ export default defineConfig({
           { text: 'Installation', link: '/guide/installation' },
           { text: 'Quick Start', link: '/guide/getting-started' },
           { text: 'Configuration', link: '/guide/configuration' },
+          { text: 'Migrating from 1.x', link: '/guide/migrating' },
           { text: 'AI Models & Costs', link: '/guide/models' },
           { text: 'Application Runtime', link: '/guide/runtime' },
           { text: 'Countries & Languages', link: '/guide/countries-and-languages' },
@@ -53,16 +60,19 @@ export default defineConfig({
       {
         text: 'CLI Commands',
         items: [
+          { text: 'Command reference', link: '/commands/' },
           { text: 'init', link: '/commands/init' },
-          { text: 'config-upgrade', link: '/commands/config-upgrade' },
+          { text: 'migrate', link: '/commands/migrate' },
           { text: 'add-missing', link: '/commands/add-missing' },
           { text: 'add-languages', link: '/commands/add-languages' },
           { text: 'split-translations', link: '/commands/split-translations' },
           { text: 'audit-fix', link: '/commands/audit-fix' },
           { text: 'hardcoded-fix', link: '/commands/hardcoded-fix' },
           { text: 'translate', link: '/commands/translate' },
+          { text: 'review', link: '/commands/review' },
           { text: 'studio', link: '/commands/studio' },
           { text: 'check-config', link: '/commands/check-config' },
+          { text: 'schema', link: '/commands/schema' },
           { text: 'check-missing', link: '/commands/check-missing' },
           { text: 'check-unused', link: '/commands/check-unused' },
           { text: 'check-duplicates', link: '/commands/check-duplicates' },
@@ -70,7 +80,6 @@ export default defineConfig({
           { text: 'check-hardcoded', link: '/commands/check-hardcoded' },
           { text: 'optimize', link: '/commands/optimize' },
           { text: 'audit', link: '/commands/audit' },
-          { text: 'version', link: '/commands/version' },
           { text: 'upgrade', link: '/commands/upgrade' },
         ],
       },

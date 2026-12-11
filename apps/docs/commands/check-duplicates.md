@@ -1,7 +1,5 @@
 # `translify check-duplicates`
 
-> Formerly `translify duplicate` — the old name still works but is deprecated.
-
 Detects two distinct problems in your translation files:
 
 - **Duplicate values** — multiple keys sharing the same translated string.
@@ -43,6 +41,9 @@ translify check-duplicates --output report.json
     · dialog.cancel
 ```
 
+`translify audit-fix --include duplicate-keys` removes the earlier declarations
+of a key declared twice, keeping the value `JSON.parse` keeps.
+
 ## When to act
 
 Duplicate values aren't always a problem. Sometimes "Submit" and "Send" really
@@ -56,11 +57,14 @@ values is silently lost.
 
 ## Options
 
-| Option            | Description                                        |
-| ----------------- | -------------------------------------------------- |
-| `--output <file>` | Write the report to a file (`.json` or plain text) |
+| Option            | Description                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `--output <FILE>` | Also write the findings to FILE: JSON when it ends in `.json`, plain text otherwise |
+
+And the [global options](./#global-options).
 
 ## Exit code
 
-- `0` — no duplicates found
-- `1` — duplicate values or duplicate keys found
+- `0`: no duplicates
+- `1`: duplicate values or duplicate keys found
+- `2`: the command could not run (configuration, options, unreadable file)

@@ -1,0 +1,7 @@
+# Only what `cargo build -p translify-cli` reads goes into the build context.
+*
+!Cargo.toml
+!Cargo.lock
+!.cargo/
+!crates/
+!LICENSE

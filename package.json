@@ -2,7 +2,7 @@
   "name": "translify-monorepo",
   "private": true,
   "version": "0.0.0",
-  "description": "Translify monorepo - intelligent i18n CLI tooling",
+  "description": "Translify monorepo: the translify command (Rust) and the npm runtime library",
   "engines": {
     "node": ">=22.0.0",
     "pnpm": ">=10.0.0"
@@ -22,13 +22,11 @@
     "generate:locales": "node scripts/generate-locale-data.mjs",
     "clean": "turbo run clean",
     "clean:all": "turbo run clean && rimraf node_modules",
-    "changeset": "changeset",
-    "version-packages": "changeset version",
-    "release": "turbo run build && changeset publish",
-    "prepare": "husky"
+    "prepare": "husky",
+    "docs:dev": "pnpm --filter @translify/docs dev",
+    "docs:build": "pnpm --filter @translify/docs build"
   },
   "devDependencies": {
-    "@changesets/cli": "^2.27.10",
     "@commitlint/cli": "^19.6.1",
     "@commitlint/config-conventional": "^19.6.0",
     "@eslint/js": "^9.17.0",

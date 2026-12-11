@@ -1,13 +1,12 @@
 import { createNextI18n } from '@ndnci/translify/next';
-import config from '../../translify.config';
+import { readConfig } from '@ndnci/translify/server';
 
-const loaders = {
-  en: () => import('../../messages/en.json').then((module) => module.default),
-  fr: () => import('../../messages/fr.json').then((module) => module.default),
-} as const;
+// The locales and the default language come from .translify/config.yml, read once on the
+// server when this module loads.
+const { config } = readConfig();
 
 export const i18n = createNextI18n({
   config,
-  loadMessages: async (locale) => loaders[locale](),
+  loadMessages: async (locale) => (await import(`../../messages/${locale}.json`)).default,
   timeZone: 'UTC',
 });

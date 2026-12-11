@@ -5,8 +5,8 @@ hero:
   name: 'Translify'
   text: 'Complete i18n toolkit'
   tagline:
-    Run translations in Vanilla, React, or Next.js — then extract, sync, audit,
-    and translate them from one CLI.
+    Run translations in Vanilla, React, or Next.js, then check, fix, translate
+    and review them with one native command, no Node.js required.
   image:
     src: /logo.png
     alt: Translify
@@ -29,8 +29,8 @@ features:
       14 0a7 7 0 1 0 -14 0" /> <path d="M21 21l-6 -6" /> </svg>'
     title: Extract
     details:
-      Scan your TypeScript/React/Next.js source and extract every translation
-      key used in your code.
+      Parse your JavaScript, TypeScript, JSX and TSX and extract every
+      translation key used in your code.
 
   - icon:
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0
@@ -62,10 +62,10 @@ features:
       -2.239 6.629 -5 6.629" /> <path d="M4 6.371h7" /> <path d="M5 9c0 2.144
       2.252 3.908 6 4" /> <path d="M12 20l4 -9l4 9" /> <path d="M19.1 18h-6.2"
       /> <path d="M6.694 3l.793 .582" /> </svg>'
-    title: AI Translation
+    title: AI Translation and Review
     details:
-      Auto-translate via OpenAI or OpenRouter. Start with DeepSeek V4 Flash for
-      low-cost OpenRouter runs or GPT-5.6 Luna with OpenAI.
+      Translate missing keys via OpenAI or OpenRouter, then score existing
+      translations and fix the weak ones with translify review.
 
   - icon:
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0
@@ -76,8 +76,8 @@ features:
       -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6" /> </svg>'
     title: Optimize
     details:
-      Sort keys alphabetically, clean up empty entries, and format all
-      translation files consistently.
+      Sort keys for stable diffs and count empty values, keeping each file's own
+      formatting.
 
   - icon:
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0
@@ -88,8 +88,8 @@ features:
       10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /> </svg>'
     title: Audit
     details:
-      Run a full i18n health audit with a single command — perfect for CI
-      pipelines.
+      Run a full i18n health audit with a single command, in CI with the npm
+      package, the installer or the Docker image.
 
   - icon:
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0

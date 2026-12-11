@@ -5,8 +5,8 @@ on:
     branches: [main]
     paths:
       - 'apps/docs/**'
-      - 'packages/ai/**'
       - 'packages/cli/package.json'
+      - 'packages/cli/src/locales/**'
       - '.github/workflows/docs.yml'
     tags:
       - 'v*'
@@ -44,8 +44,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build packages (docs may import types)
-        run: pnpm build --filter="@ndnci/translify*"
+      - name: Build the runtime library (the docs import its locale data)
+        run: pnpm build --filter=@ndnci/translify
 
       - name: Build VitePress
         run: pnpm --filter=@translify/docs build

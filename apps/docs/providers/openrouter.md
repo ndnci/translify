@@ -1,80 +1,77 @@
 # OpenRouter Provider
 
-Translify uses the official `@openrouter/sdk` package to translate your i18n
-keys through OpenRouter.
+`translify translate` and `translify review` call the OpenRouter Chat
+Completions API directly, which gives access to the models of many providers
+with one key.
 
 ## Setup
 
-```ts
-// translify.config.ts
-export default {
-  ai_translation: {
-    enabled: true,
-    provider: 'openrouter',
-    openrouter_api_key: process.env.OPENROUTER_API_KEY,
-    model: 'deepseek/deepseek-v4-flash',
-    temperature: 0,
-    batch_size: 50,
-    verify: false,
-    values_only: false,
-  },
-};
+```yaml
+# .translify/config.yml
+ai:
+  provider: openrouter
+  model: deepseek/deepseek-v4-flash
+  temperature: 0
+  batch_size: 50
+  verify: false
+  values_only: false
 ```
 
-Set your API key:
+The API key is never written in the configuration. Set it in the environment, or
+in a `.env` file of the project:
 
 ```bash
 export OPENROUTER_API_KEY=sk-or-...
 ```
 
+`ai.api_key_env` names another variable to read instead.
+
 ## Models
 
 For translation, we recommend starting with `deepseek/deepseek-v4-flash`: it is
 optimized for efficient, high-throughput workloads and is currently one of the
-lowest-cost capable options in the OpenRouter catalogue. Prices and routed
+lowest-cost capable options in the OpenRouter catalog. Prices and routed
 providers can change, so check the live model page and validate quality against
-your own catalogue.
+your own catalog.
 
-Use any model slug from the OpenRouter catalogue:
+Use any model slug from the OpenRouter catalog:
 
-```ts
-model: 'deepseek/deepseek-v4-flash'; // recommended
-model: 'openai/gpt-5.6-luna';
-model: 'anthropic/claude-sonnet-4';
-model: 'google/gemini-2.5-flash';
+```yaml
+model: deepseek/deepseek-v4-flash # recommended
+# model: openai/gpt-5.6-luna
+# model: anthropic/claude-sonnet-4
+# model: google/gemini-2.5-flash
 ```
 
-## Usage And Cost
+## Usage and cost
 
-OpenRouter reports token usage and cost when available. After
-`translify translate`, Translify prints prompt tokens, completion tokens, total
-tokens, and total USD cost.
+OpenRouter reports token usage and cost. After each file and at the end of a
+run, `translify translate` and `translify review` print the prompt, completion
+and total tokens and the cost in USD.
 
 ## Verification
 
 Enable a second LLM pass when you want the translated batch checked and
 corrected before writing:
 
-```ts
-ai_translation: {
-  provider: 'openrouter',
-  verify: true,
-  verify_model: 'deepseek/deepseek-v4-flash',
-}
+```yaml
+ai:
+  provider: openrouter
+  verify: true
+  verify_model: deepseek/deepseek-v4-flash
 ```
 
 If `verify_model` is omitted, Translify uses the same `model` for translation
 and verification.
 
-## Values Only Mode
+## Values only
 
 By default, Translify sends key-value pairs to the provider. If you want to send
 only source text values, enable:
 
-```ts
-ai_translation: {
-  values_only: true,
-}
+```yaml
+ai:
+  values_only: true
 ```
 
 The provider must return the same number of translated values in the same order;

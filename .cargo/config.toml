@@ -1,0 +1,4 @@
+[env]
+# rustls (through ureq) uses aws-lc-rs: on 64-bit x86 Windows, its assembly comes prebuilt with
+# the crate instead of needing NASM on the build machine.
+AWS_LC_SYS_PREBUILT_NASM = "1"

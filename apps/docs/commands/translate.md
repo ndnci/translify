@@ -1,125 +1,118 @@
 # `translify translate`
 
-Auto-translate missing keys using an AI provider.
+Translates the missing keys with the AI model of the configuration.
 
 ## Requirements
 
-- `ai_translation.enabled = true` in your config
-- A valid provider API key:
-  - `openai_api_key` or `OPENAI_API_KEY` for OpenAI
-  - `openrouter_api_key` or `OPENROUTER_API_KEY` for OpenRouter
+- The provider and model in the [`ai`](/guide/configuration#ai) section of
+  `.translify/config.yml` (OpenAI by default).
+- The provider's API key in the environment or the project's `.env`:
+  `OPENAI_API_KEY` for OpenAI, `OPENROUTER_API_KEY` for OpenRouter, or the
+  variable named by `ai.api_key_env`. It is never read from the configuration
+  file.
 
 ## Usage
 
-```bash
-# Translate all missing keys across all languages
+```sh
+# Translate every missing or empty key of every language
 translify translate
 
-# Translate only French
+# What would be translated: nothing is sent, no API key needed
+translify translate --dry-run
+
+# Only French
 translify translate --locale fr
 
-# Translate only one split translation file
-translify translate --file messages/fr/common.json
-
-# Translate multiple specific files
+# Only some catalog files
 translify translate --file messages/fr/common.json --file messages/fr/legal.json
 translify translate --file messages/fr/common.json,messages/fr/legal.json
 
-# Preview without writing
-translify translate --dry-run
-
-# Re-translate all keys (including already-translated ones)
+# Translate every key again, filled ones included
 translify translate --all
 
-# Keep the old compact spinner-only progress output
+# Only the overall progress
 translify translate --no-details
 
-# Force checkpoint behavior for interrupted/failed runs
+# What to do with a saved checkpoint, without being asked
 translify translate --resume
 translify translate --restart
 ```
 
 ## How it works
 
-1. Reads your reference language (e.g. `en`) as the source
-2. For each target language, finds keys with empty/missing values
-3. Sends batches of key-value pairs to the AI provider
-4. Writes the translations back to your JSON files
+1. The default language is the source.
+2. For each other language, the keys that are missing or empty (or every key
+   with `--all`) are collected, file by file.
+3. They are sent in batches of `ai.batch_size` keys; with `ai.verify`, a second
+   pass checks and corrects each batch.
+4. Each file is written as soon as its translations are complete, keeping its
+   formatting.
 
-For split translation projects such as `messages/en/auth.json` and
-`messages/fr/auth.json`, Translify translates each target file from its matching
-reference file. If no matching reference file exists, it falls back to the
-merged reference-language catalogue.
+With one directory per language, such as `messages/en/auth.json` and
+`messages/fr/auth.json`, each target file is translated from its matching file
+of the default language; when there is none, from the whole default-language
+catalog.
+
+By default, `translate` shows the progress of each file of each language, with
+counts such as `(126/2396)`; `--no-details` shows only the overall progress.
+When the provider reports usage, the tokens are printed at the end, and with
+OpenRouter the cost in USD.
+
+If the provider rejects a request, the error shows the HTTP status, the
+provider's code and message, and what to change (an unknown model, a quota, a
+response cut short by the token limit), never the API key.
+
+## Resuming
+
+During a run, translated batches are saved to
+`.translify/translate-checkpoint.json`. If the provider fails, the network drops
+or the command is interrupted, run the same command again to resume without
+paying for the finished batches again. In a terminal, Translify asks whether to
+resume; elsewhere it resumes when the checkpoint matches the same command,
+configuration and files. `--resume` and `--restart` decide without asking. The
+checkpoint is removed after a successful run.
 
 ## Options
 
-| Option            | Description                                                  |
-| ----------------- | ------------------------------------------------------------ |
-| `--locale <lang>` | Only translate a specific language                           |
-| `--file <path>`   | Only translate specific files; repeatable or comma-separated |
-| `--all`           | Re-translate all keys, not just missing ones                 |
-| `--no-details`    | Use compact spinner-only progress output                     |
-| `--resume`        | Resume a saved translate checkpoint                          |
-| `--restart`       | Discard a saved checkpoint and start fresh                   |
-| `--dry-run`       | Preview without writing                                      |
-| `-c, --config`    | Path to config file                                          |
+| Option                 | Description                                                          |
+| ---------------------- | -------------------------------------------------------------------- |
+| `--locale <LANGUAGES>` | Only these languages, comma-separated or repeated (alias: `--lang`)  |
+| `--file <FILE>`        | Only these catalog files, comma-separated or repeated                |
+| `--all`                | Translate every key again, not only the missing and empty ones       |
+| `--no-details`         | Show only the overall progress                                       |
+| `--resume`             | Resume a saved checkpoint without asking                             |
+| `--restart`            | Discard a saved checkpoint and start over                            |
+| `--dry-run`            | Show what would be translated, without sending anything to the model |
 
-By default, `translate` shows a detailed progress view grouped by locale, with
-one progress bar per translation file and counts like `(126/2396)` for
-translated keys versus total keys to translate.
+And the [global options](./#global-options).
 
-Without `--all`, Translify only fills missing or empty values. With `--all`, it
-re-translates already-filled values too. Use `--file` to restrict translation to
-one or more configured translation JSON files; it can be combined with
-`--locale`.
+## Settings
 
-## Resume failed translations
-
-During a real translation run, Translify writes completed batches to
-`.translify/translate-checkpoint.json`. If the provider returns an incomplete
-response, the network fails, or the process is interrupted, rerun the same
-command to resume from the saved checkpoint instead of retranslating completed
-batches.
-
-In an interactive terminal, Translify asks whether to resume. In non-interactive
-environments it resumes automatically when the checkpoint matches the same
-command/config/files. Use `--resume` to force resume, or `--restart` to discard
-the checkpoint and start over. The checkpoint is removed after a successful run.
-
-## Providers
-
-Currently supported:
-
-- [OpenAI](/providers/openai) (`gpt-5.6-luna` recommended)
-- [OpenRouter](/providers/openrouter) (any OpenRouter model slug)
-
-When the provider reports usage, the command prints prompt/completion/total
-tokens. OpenRouter also reports USD cost when available.
-
-If the provider rejects a request, Translify prints SDK details such as HTTP
-status, provider code, provider message, and response body when available. This
-is especially useful for invalid model slugs, quota failures, or provider-side
-validation errors.
-
-## AI translation options
-
-```ts
-ai_translation: {
-  enabled: true,
-  provider: 'openrouter',
-  openrouter_api_key: process.env.OPENROUTER_API_KEY,
-  model: 'deepseek/deepseek-v4-flash',
-  temperature: 0,
-  batch_size: 50,
-  verify: true,
-  verify_model: 'deepseek/deepseek-v4-flash',
-  values_only: true,
-}
+```yaml
+ai:
+  provider: openrouter
+  model: deepseek/deepseek-v4-flash
+  temperature: 0
+  batch_size: 50
+  verify: true
+  verify_model: deepseek/deepseek-v4-flash
+  values_only: true
 ```
 
-| Option         | Description                                                                  |
-| -------------- | ---------------------------------------------------------------------------- |
-| `batch_size`   | Maximum keys per provider call                                               |
-| `verify`       | Runs a second LLM pass to verify and correct each translated batch           |
-| `verify_model` | Optional model for the verification pass; defaults to `model`                |
-| `values_only`  | Sends only source values to the AI and remaps translations by response order |
+| Setting        | Description                                                                     |
+| -------------- | ------------------------------------------------------------------------------- |
+| `batch_size`   | Keys per request (1 to 500)                                                     |
+| `verify`       | A second pass checks and corrects each translated batch                         |
+| `verify_model` | The model of that pass (default: `model`)                                       |
+| `values_only`  | Send only the source values, without their keys, and match the answers by order |
+
+See [Choosing an AI model](/guide/models) and the [OpenAI](/providers/openai)
+and [OpenRouter](/providers/openrouter) pages. To check translations that
+already exist, use [`review`](./review).
+
+## Exit codes
+
+- `0`: translated, nothing to translate, or `--dry-run`;
+- `1`: the provider failed or a file could not be written (finished batches are
+  kept in the checkpoint);
+- `2`: the configuration is not valid, or the API key is not set.

@@ -1,0 +1,187 @@
+# Builds every archive of a version when its tag (vX.Y.Z) is pushed, publishes the GitHub
+# release with checksums, the installers and build provenance attestations, then the npm
+# packages: one per platform with its binary, and @ndnci/translify (the launcher and the
+# runtime library).
+#
+# Pushing the tag is the maintainer's decision to release: nothing is published before the
+# version check and every build have passed. Versions with a suffix (2.1.0-rc.1) are marked as
+# pre-releases and published to npm under the `next` tag.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: v
+        name: The tag, Cargo.toml, package.json and the changelog agree
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          [ "$version" = "$cargo" ] || { echo "tag $GITHUB_REF_NAME but Cargo.toml says $cargo" >&2; exit 1; }
+          npm=$(jq -r .version packages/cli/package.json)
+          [ "$version" = "$npm" ] || { echo "tag $GITHUB_REF_NAME but packages/cli/package.json says $npm" >&2; exit 1; }
+          grep -Eq "^## \[?$version\]?( |$)" CHANGELOG.md || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
+          case "$version" in *-*) prerelease=true ;; *) prerelease=false ;; esac
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >>"$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Static binaries: they run on every Linux distribution.
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { target: aarch64-apple-darwin, os: macos-15 }
+          - { target: x86_64-apple-darwin, os: macos-15 }
+          - { target: x86_64-pc-windows-msvc, os: windows-2022 }
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+      - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
+      - run: cargo build --release --locked -p translify-cli --target "$TARGET"
+      - name: The binary runs
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: '"target/$TARGET/release/translify" --version'
+      - run: packaging/archive.sh "$VERSION" "$TARGET"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            target/dist/*.tar.gz
+            target/dist/*.zip
+
+  release:
+    name: Publish the release
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: build-*
+          path: dist/
+          merge-multiple: true
+      - name: Installers
+        run: cp scripts/install.sh scripts/install.ps1 dist/
+      - name: Checksums
+        run: cd dist && sha256sum -- * >SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+      - name: Release notes
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[?" v "\\]?( |$)" { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md >notes.md
+          {
+            echo
+            echo "### Install"
+            echo
+            echo '```sh'
+            echo "curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/install.sh | sh"
+            echo '```'
+            echo
+            echo "On Windows (PowerShell): \`irm https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/install.ps1 | iex\`."
+            echo "With npm: \`npm install --global @ndnci/translify@$VERSION\`. Docker: \`ghcr.io/$GITHUB_REPOSITORY:$VERSION\`."
+            echo
+            echo "Archives are not signed; check them against \`SHA256SUMS\` and with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."
+          } >>notes.md
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags="--verify-tag"
+          [ "$PRERELEASE" = true ] && flags="$flags --prerelease"
+          # shellcheck disable=SC2086
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "Translify $VERSION" --notes-file notes.md $flags
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  npm:
+    name: Publish to npm
+    needs: [version, release]
+    runs-on: ubuntu-24.04
+    # Trusted publishing (OIDC) for each package, configured on npmjs.com; NPM_TOKEN serves
+    # for packages that do not exist yet.
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      # The runtime library: packages/cli/dist.
+      - run: pnpm turbo run build --filter=@ndnci/translify
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - run: packaging/npm.sh "$VERSION" dist
+      - name: Publish the platform packages, then @ndnci/translify
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          tag=latest
+          [ "$PRERELEASE" = true ] && tag=next
+          for package in target/npm/*/; do
+            [ "$(basename "$package")" = translify ] && continue
+            npm publish "$package" --access public --provenance --tag "$tag"
+          done
+          npm publish target/npm/translify --access public --provenance --tag "$tag"

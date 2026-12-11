@@ -1,78 +1,100 @@
+<!-- Sample French path, not English. cspell:ignore propos -->
+
 # `translify init`
 
-Initialize a Translify config file in your project.
+Creates the configuration of a project.
 
-## Usage
-
-```bash
+```sh
 translify init
-translify init --force
+translify init --force   # replace an existing configuration
 ```
 
 ## What it creates
 
-- `translify.config.ts` — config file with sensible defaults
-- `messages/en.json` — empty translation file (if no `messages/` directory
-  exists)
+- `.translify/config.yml`: every setting with its default, commented, ready to
+  adjust (see [Configuration](/guide/configuration));
+- `messages/en.json`, an empty catalog, when the project has no `messages/`
+  directory yet.
+
+In a Translify 1 project (with a `translify.config.*`), `init` stops and asks
+for [`translify migrate`](./migrate), which converts the old file instead of
+starting from the template.
+
+```text
+$ translify init
+  + .translify/config.yml
+  + messages/en.json
+✔ Translify is set up. Next:
+  1. adjust .translify/config.yml to the project
+  2. translify audit          a report of missing, unused, duplicate and inconsistent keys
+  3. translify add-missing    adds the keys used in the code to the catalogs
+```
+
+## The generated file
+
+```yaml
+# yaml-language-server: $schema=https://ndnci.github.io/translify/schema/config.json
+# Translify's configuration: https://ndnci.github.io/translify/guide/configuration
+# Every setting has a default: remove what you do not change.
+
+source:
+  include: ['src/**/*.{ts,tsx,js,jsx}', 'app/**/*.{ts,tsx,js,jsx}']
+  exclude:
+    [
+      '**/*.test.*',
+      '**/*.spec.*',
+      '**/*.stories.*',
+      '**/node_modules/**',
+      '**/dist/**',
+      '**/build/**',
+      '**/.next/**',
+      '**/.turbo/**',
+    ]
+
+translations:
+  default_language: en
+  files: ['messages/**/*.json']
+  split:
+    depth: 1
+    groups: []
+    # - { name: tools, match: [tool] }
+    group_match: keys
+    # output_pattern: "messages/{language}/{group}.json"
+
+routing:
+  locales: [en]
+  locale_prefix: as-needed # always, as-needed or never
+  locale_detection: true
+  pathnames: {}
+  # /about: { en: /about, fr: /a-propos }
+
+extraction:
+  translation_functions: [t, i18n.t, translate, $t]
+  # Wrappers around these, such as a useFeatureI18n hook, are recognized without settings.
+  namespace_functions: [useTranslations, getTranslations]
+  ignored_words: [OK, API, ID, URL, HTTP, HTTPS]
+
+# translate and review: the API key comes from OPENAI_API_KEY (or OPENROUTER_API_KEY), in the
+# environment or a .env file, never from this file.
+ai:
+  provider: openai # openai or openrouter
+  model: gpt-5.6-luna
+  batch_size: 50
+```
+
+With OpenRouter, Translify recommends `deepseek/deepseek-v4-flash`; see the
+[model guide](/guide/models).
 
 ## Options
 
-| Option    | Description                                  |
-| --------- | -------------------------------------------- |
-| `--force` | Overwrite an existing config file            |
-| `--cwd`   | Working directory (default: `process.cwd()`) |
+| Option    | Description                       |
+| --------- | --------------------------------- |
+| `--force` | Replace an existing configuration |
 
-## Example
+And the [global options](./#global-options).
 
-```bash
-$ translify init
+## Exit codes
 
-✓ Created translify.config.ts
-✓ Created messages/en.json
-
-  Next steps:
-
-  1. Edit translify.config.ts to match your project
-  2. Run translify audit for a full health report (missing, unused, duplicate, and inconsistent keys)
-  3. Run translify add-missing --dry-run to preview new keys, then translify add-missing to write them
-
-  Full command reference: https://ndnci.github.io/translify/commands/
-```
-
-## Generated config
-
-```ts
-// Optional editor autocomplete:
-// /** @type {import('@ndnci/translify/config').TranslifyConfig} */
-export default {
-  source: {
-    include: ['src/**/*.{ts,tsx,js,jsx}', 'app/**/*.{ts,tsx,js,jsx}'],
-    exclude: ['**/*.test.*', '**/node_modules/**'],
-  },
-  translations: {
-    default_language: 'en',
-    files: ['messages/**/*.json'],
-  },
-  extraction: {
-    translation_functions: ['t', 'i18n.t', 'translate'],
-    namespace_functions: ['useTranslations', 'getTranslations'],
-    ignored_words: ['OK', 'API', 'ID'],
-    ignored_patterns: ['^v[0-9]+$'],
-  },
-  ai_translation: {
-    enabled: false,
-    provider: 'openai',
-    openai_api_key: process.env.OPENAI_API_KEY,
-    openrouter_api_key: process.env.OPENROUTER_API_KEY,
-    model: 'gpt-5.6-luna',
-    temperature: 0,
-    batch_size: 50,
-    verify: false,
-    verify_model: undefined,
-    values_only: false,
-  },
-};
-```
-
-This generated default targets OpenAI. If you select OpenRouter, Translify
-recommends `deepseek/deepseek-v4-flash`; see the [model guide](../guide/models).
+- `0`: the configuration was created;
+- `2`: it already exists, or the project has a Translify 1 configuration
+  (without `--force`), or a file could not be written.
