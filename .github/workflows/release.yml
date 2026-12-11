@@ -29,7 +29,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - id: v
@@ -66,7 +66,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - if: runner.os == 'Linux'
@@ -77,7 +77,7 @@ jobs:
         if: matrix.target != 'x86_64-apple-darwin'
         run: '"target/$TARGET/release/translify" --version'
       - run: packaging/archive.sh "$VERSION" "$TARGET"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: build-${{ matrix.target }}
           if-no-files-found: error
@@ -107,7 +107,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - if: runner.os == 'Linux'
@@ -121,7 +121,7 @@ jobs:
         if: matrix.target != 'x86_64-apple-darwin' && runner.os != 'Windows'
         run: '"target/$TARGET/release/translify-desktop" --version'
       - run: packaging/archive.sh "$VERSION" "$TARGET" desktop
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: build-desktop-${{ matrix.target }}
           if-no-files-found: error
@@ -141,10 +141,10 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       PRERELEASE: ${{ needs.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: build-*
           path: dist/
@@ -153,7 +153,7 @@ jobs:
         run: cp scripts/install.sh scripts/install.ps1 dist/
       - name: Checksums
         run: cd dist && sha256sum -- * >SHA256SUMS
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/*
       - name: Release notes
@@ -186,7 +186,7 @@ jobs:
           # shellcheck disable=SC2086
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "Translify $VERSION" --notes-file notes.md $flags
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -204,11 +204,11 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       PRERELEASE: ${{ needs.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
