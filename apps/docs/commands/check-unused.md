@@ -1,3 +1,5 @@
+<!-- Sample translations, not English. cspell:ignore Accueil confidentialité Politique -->
+
 # `translify check-unused`
 
 > Formerly `translify unused` — the old name still works but is deprecated.

@@ -1,3 +1,4 @@
+// Sample translations, not English. cspell:ignore propos
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

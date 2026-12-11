@@ -1,3 +1,5 @@
+<!-- Sample translations, not English. cspell:ignore propos -->
+
 <div align="center">
   <img src="https://raw.githubusercontent.com/ndnci/translify/main/assets/logo.png" alt="Translify logo" width="120" />
 

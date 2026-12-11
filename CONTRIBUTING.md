@@ -92,6 +92,12 @@ node dist/index.js --help
   fix(cli): correct missing key display format
   docs(config): add ai_translation examples
   ```
+  Checked by the `commit-msg` hook and, on the pull request title, by the **PR
+  title** check.
+- **English only** — code, comments, documentation and commit messages are
+  written in English, checked by CSpell (`pnpm spellcheck`, the **Spelling**
+  job). Add unknown technical terms to `.cspell/project-words.txt`; sample
+  translations get a `cspell:ignore` comment in their file.
 
 ---
 

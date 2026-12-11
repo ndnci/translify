@@ -18,6 +18,7 @@
     "test:watch": "turbo run test:watch",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yaml,yml,css}\" --ignore-path .prettierignore",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yaml,yml,css}\" --ignore-path .prettierignore",
+    "spellcheck": "sh .github/scripts/spellcheck.sh",
     "generate:locales": "node scripts/generate-locale-data.mjs",
     "clean": "turbo run clean",
     "clean:all": "turbo run clean && rimraf node_modules",

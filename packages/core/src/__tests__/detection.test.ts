@@ -1,3 +1,4 @@
+// Sample translations, not English. cspell:ignore Accueil Outils propos
 import { describe, it, expect, afterEach } from 'vitest';
 import { join } from 'node:path';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';

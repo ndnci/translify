@@ -1,3 +1,4 @@
+// Sample translations, not English. cspell:ignore abonné abonnés Administrateur Allô Aucun Membre Valeur
 import { describe, expect, it, vi } from 'vitest';
 import { createI18n, createI18nFromConfig, detectLocale } from './index.js';
 
