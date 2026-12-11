@@ -50,6 +50,21 @@ fn written<'a>(plan: &'a Plan, relative: &str) -> &'a str {
         .unwrap_or_else(|| panic!("{relative} is not written"))
 }
 
+/// A path with `/` separators, so that expectations read the same on Windows.
+fn slashes(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+/// `value` with `/` separators in every string, so that reports compare the same on Windows.
+fn portable(value: serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::String(text) => serde_json::Value::String(text.replace('\\', "/")),
+        serde_json::Value::Array(items) => items.into_iter().map(portable).collect(),
+        serde_json::Value::Object(map) => map.into_iter().map(|(key, item)| (key, portable(item))).collect(),
+        other => other,
+    }
+}
+
 fn json_of(text: &str) -> serde_json::Value {
     serde_json::from_str(text).unwrap_or_else(|error| panic!("{error}: {text}"))
 }
@@ -294,7 +309,7 @@ fn audits_with_translify_1_report_fields() {
     let audit = detect::audit(&[en_file()], &used, "en", "2026-01-01T00:00:00.000Z");
     assert_eq!(audit.total_keys, 4);
     assert_eq!(audit.issue_count(), 3 + 1 + 1 + 1);
-    let report = serde_json::to_value(&audit).unwrap();
+    let report = portable(serde_json::to_value(&audit).unwrap());
     let fields: Vec<&str> = report.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(
         fields,
@@ -396,7 +411,7 @@ fn copies_default_values_or_leaves_them_empty() {
     let empty = sync::add_missing(Path::new(ROOT), &files, &used, &translations(), true).unwrap();
     assert_eq!(json_of(written(&empty.plan, "messages/fr.json")), json!({"b": "B", "a": ""}));
     assert_eq!(empty.total_added(), 2);
-    let report = serde_json::to_value(&empty.results[1]).unwrap();
+    let report = portable(serde_json::to_value(&empty.results[1]).unwrap());
     assert_eq!(report, json!({"language": "fr", "file": "/project/messages/fr.json", "added": ["a"], "removed": [], "unchanged": 1}));
 }
 
@@ -445,8 +460,8 @@ fn routes_new_keys_to_split_files() {
     assert_eq!(json_of(written(&outcome.plan, "messages/en/pricing.json")), json!({"pricing": {"title": ""}}));
     assert!(written(&outcome.plan, "messages/fr/pricing.json").contains("\"title\": \"\""));
 
-    let new_files: Vec<&str> =
-        outcome.results.iter().filter(|result| !result.added.is_empty()).map(|result| result.file.to_str().unwrap()).collect();
+    let new_files: Vec<String> =
+        outcome.results.iter().filter(|result| !result.added.is_empty()).map(|result| slashes(&result.file)).collect();
     assert_eq!(
         new_files,
         [
@@ -525,7 +540,7 @@ fn adds_languages_by_copying_or_blanking_the_default_language() {
     let files = split_files();
     let languages = ["de".to_owned(), "fr".to_owned()];
     let outcome = sync::add_languages(Path::new(ROOT), &files, "en", &languages, false).unwrap();
-    let created: Vec<&str> = outcome.created.iter().map(|path| path.to_str().unwrap()).collect();
+    let created: Vec<String> = outcome.created.iter().map(|path| slashes(path)).collect();
     assert_eq!(
         created,
         [
@@ -561,7 +576,7 @@ fn sorts_keys_in_the_file_style_and_counts_empty_values() {
     assert_eq!(outcome.plan.writes.len(), 1, "sorted files are not written");
     assert_eq!(written(&outcome.plan, "messages/en.json"), "{\n\t\"a\": {\n\t\t\"b\": \"B\",\n\t\t\"y\": \" \"\n\t},\n\t\"z\": \"\"\n}");
     assert_eq!(
-        serde_json::to_value(&outcome.results[0]).unwrap(),
+        portable(serde_json::to_value(&outcome.results[0]).unwrap()),
         json!({"file": "/project/messages/en.json", "language": "en", "sortedKeys": 3, "emptyKeysFound": 2})
     );
     assert_eq!(outcome.results[0].empty_keys, ["z", "a.y"]);
@@ -584,7 +599,7 @@ fn splits_single_file_catalogs_by_depth() {
         file("messages/fr.json", "{\n  \"auth\": {\n    \"login\": \"Log in (fr)\"\n  }\n}\n"),
     ];
     let outcome = split::split(Path::new(ROOT), &files, "en", &split_options()).unwrap();
-    let written_paths: Vec<&str> = outcome.written.iter().map(|path| path.to_str().unwrap()).collect();
+    let written_paths: Vec<String> = outcome.written.iter().map(|path| slashes(path)).collect();
     assert_eq!(written_paths, ["/project/messages/en/auth.json", "/project/messages/en/home-page.json", "/project/messages/fr/auth.json"]);
     assert_eq!(written(&outcome.plan, "messages/en/auth.json"), "{\n    \"auth\": {\n        \"login\": \"Log in\"\n    }\n}\n");
     assert_eq!(outcome.removed, [PathBuf::from("/project/messages/en.json"), PathBuf::from("/project/messages/fr.json")]);
@@ -620,7 +635,7 @@ fn matches_values_of_the_default_language_and_uses_output_patterns() {
         ..split_options()
     };
     let outcome = split::split(Path::new(ROOT), &files, "en", &options).unwrap();
-    let written_paths: Vec<&str> = outcome.written.iter().map(|path| path.to_str().unwrap()).collect();
+    let written_paths: Vec<String> = outcome.written.iter().map(|path| slashes(path)).collect();
     assert_eq!(
         written_paths,
         ["/project/i18n/legal.en.json", "/project/i18n/footer.en.json", "/project/i18n/legal.fr.json", "/project/i18n/footer.fr.json"]
