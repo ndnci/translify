@@ -55,4 +55,5 @@ pull request.
 
 Pull requests from other contributors are reviewed and merged by the maintainer
 by hand. Pushing anything other than a work branch (`main`, tags, releases,
-packages) still needs an explicit request.
+packages) still needs an explicit request. Dependabot pull requests merge by
+themselves once the required checks pass (`dependabot-auto-merge.yml`).
