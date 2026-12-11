@@ -29,14 +29,15 @@ was.
 
 ## npm packages
 
-| Package                       | Responsibility                                                                                   |
-| ----------------------------- | ------------------------------------------------------------------------------------------------ |
-| `@ndnci/translify`            | The runtime library (`/vanilla`, `/react`, `/next`, `/server`, ...) and the `translify` launcher |
-| `@ndnci/translify-runtime`    | Internal: the runtime's source, bundled into `@ndnci/translify`                                  |
-| `@ndnci/translify-<platform>` | Published by the release workflow: the binary for one platform                                   |
+| Package                    | Responsibility                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------ |
+| `@ndnci/translify`         | The runtime library (`/vanilla`, `/react`, `/next`, `/server`, ...) and the `translify` launcher |
+| `@ndnci/translify-runtime` | Internal: the runtime's source, bundled into `@ndnci/translify`                                  |
 
-The launcher (`packages/cli/bin/translify.js`) finds the binary in the platform
-package that npm installed as an optional dependency and runs it.
+The launcher (`packages/cli/bin/translify.js`) downloads the binary of its
+version from the GitHub release on the first run, checks it against
+`SHA256SUMS`, keeps it in the package's `vendor/` folder (or the user cache) and
+runs it. `packages/cli/test/launcher.mjs` tests it against a local server.
 
 ## Applications
 

@@ -74,5 +74,6 @@ tzip
 unflatten
 Unflattens
 ureq
+ustar
 vnode
 webpki

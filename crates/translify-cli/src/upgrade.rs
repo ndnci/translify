@@ -38,7 +38,14 @@ impl Installation {
     /// How the running binary was installed. `cwd` tells a project's own npm installation (in
     /// `node_modules` of `cwd` or of a directory above it) from a global one.
     pub fn detect(cwd: &Path) -> anyhow::Result<Installation> {
-        let exe = std::env::current_exe().context("cannot find the translify binary")?;
+        // The npm launcher names its package: the binary it downloaded may be in the user cache.
+        let exe = match std::env::var_os("TRANSLIFY_NPM_PACKAGE") {
+            Some(package) => {
+                let package = PathBuf::from(package);
+                fs::canonicalize(&package).unwrap_or(package).join("bin").join("translify")
+            }
+            None => std::env::current_exe().context("cannot find the translify binary")?,
+        };
         let exe = fs::canonicalize(&exe).unwrap_or(exe);
         let cwd = fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
         Self::of(&exe, &cwd, |prefix| cfg!(windows) || prefix.join(MANIFEST).is_file())
@@ -134,10 +141,10 @@ mod tests {
 
     #[test]
     fn a_project_installation_is_told_from_a_global_one() {
-        let exe = Path::new("/work/app/node_modules/@ndnci/translify-linux-x64/bin/translify");
+        let exe = Path::new("/work/app/node_modules/@ndnci/translify/vendor/translify");
         assert_eq!(Installation::of(exe, Path::new("/work/app/src"), |_| true).ok(), Some(Installation::Npm { global: false }));
         assert_eq!(Installation::of(exe, Path::new("/work/other"), |_| true).ok(), Some(Installation::Npm { global: true }));
-        let global = Path::new("/usr/lib/node_modules/@ndnci/translify-linux-x64/bin/translify");
+        let global = Path::new("/usr/lib/node_modules/@ndnci/translify/bin/translify");
         assert_eq!(Installation::of(global, Path::new("/work/app"), |_| true).ok(), Some(Installation::Npm { global: true }));
     }
 
