@@ -34,6 +34,7 @@ so. Read it before running it if you like; it is short.
 | ------------------ | ------------------ | --------------------------------------------------- |
 | `--version X.Y.Z`  | the latest release | The release to install                              |
 | `--prefix DIR`     | `~/.local`         | Where to install; the binary goes to `DIR/bin`      |
+| `--desktop`        |                    | Also install the desktop application                |
 | `--archive FILE`   |                    | Install a downloaded archive instead of downloading |
 | `--checksums FILE` |                    | The `SHA256SUMS` to check that archive against      |
 
@@ -43,8 +44,10 @@ Pass options after `sh -s --`:
 curl -fsSL https://github.com/ndnci/translify/releases/latest/download/install.sh | sh -s -- --version 2.0.0
 ```
 
-The environment variables `TRANSLIFY_VERSION` and `TRANSLIFY_PREFIX` do the same
-as `--version` and `--prefix`.
+The environment variables `TRANSLIFY_VERSION`, `TRANSLIFY_PREFIX` and
+`TRANSLIFY_DESKTOP=1` do the same as `--version`, `--prefix` and `--desktop`.
+`--archive` can be given twice, for the command's archive and the desktop
+application's.
 
 **Updating.** `translify upgrade` runs the installer again for the same prefix.
 The manifest lets it remove the files of the old version that the new one no
@@ -72,6 +75,14 @@ The script checks the archive against `SHA256SUMS`, copies `translify.exe` to
 (open a new terminal afterwards). No administrator rights are needed.
 `$env:TRANSLIFY_VERSION` chooses a release and `$env:TRANSLIFY_PREFIX` another
 folder. To uninstall, delete the folder and remove it from your `PATH`.
+
+## Desktop application
+
+The [desktop application](./desktop) is installed on request: add `--desktop` to
+the script (`... install.sh | sh -s -- --desktop`), or set
+`$env:TRANSLIFY_DESKTOP=1` before running `install.ps1` on Windows.
+`translify ui` then opens it, and `translify upgrade` updates it with the
+command. It is not part of the npm packages or the Docker image.
 
 ## With npm
 

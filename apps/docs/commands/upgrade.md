@@ -16,9 +16,11 @@ translify upgrade 2.0.1    # a given version
   prefix, such as `~/.local/lib/translify/install-manifest.txt`): it downloads
   the release's `install.sh` and runs it for the same prefix. The installer
   checks the archive against the release's `SHA256SUMS`, replaces the files, and
-  removes those the new version no longer ships.
+  removes those the new version no longer ships. The
+  [desktop application](/guide/desktop) is updated too when it is installed.
 - **Installed by `install.ps1`** (Windows): it runs the release's `install.ps1`
-  for the same folder.
+  for the same folder, which updates the desktop application too when it is
+  there.
 - **Installed with npm**: npm owns the files, so `upgrade` prints the command to
   run, `npm install --global @ndnci/translify@latest` for a global installation
   or `npm install --save-dev @ndnci/translify@latest` in a project.

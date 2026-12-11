@@ -41,7 +41,8 @@ library that renders them in the application.
 - **Translate** automatically via AI providers (OpenAI or OpenRouter)
 - **Review** existing translations: an AI model scores them and suggests better
   ones, which you accept, edit or skip
-- **Edit and translate visually** in a local browser studio
+- **Edit and translate visually** in a local browser studio, or in the desktop
+  application
 - **Audit** your entire i18n health in one command
 - **Fix** deterministic audit issues with `--dry-run` previews
 - **Render translations** across Vanilla JavaScript, React, Next.js, Vue,
@@ -84,6 +85,11 @@ The installers check the archive against the release's `SHA256SUMS`;
 [installation guide](https://ndnci.github.io/translify/guide/installation).
 Coming from Translify 1? `translify migrate` converts `translify.config.ts`: see
 [Migrating from 1.x](https://ndnci.github.io/translify/guide/migrating).
+
+Add `-s -- --desktop` after `sh` to install the
+[desktop application](https://ndnci.github.io/translify/guide/desktop) too: edit
+every language side by side, audit and fix the project, translate and review
+with AI, and edit the configuration with live checking. `translify ui` opens it.
 
 ---
 
@@ -187,6 +193,7 @@ project's `.env`. Every field is described in the
 | `translify translate`          | Translate missing keys via AI                              |
 | `translify review`             | Score existing translations via AI and fix the weak ones   |
 | `translify studio`             | Open the local browser translation studio                  |
+| `translify ui`                 | Open the project in the desktop application                |
 | `translify upgrade`            | Install the latest release the way Translify was installed |
 
 Global options: `--cwd <DIR>`, `-c, --config <FILE>`, `-v, --verbose`,
@@ -270,6 +277,7 @@ optional peers: only the adapter an application imports is required.
 - [ ] PHP/Laravel support
 - [ ] Translation memory / TM integration
 - [x] Local translation studio
+- [x] Desktop application
 - [ ] VS Code extension
 
 ---

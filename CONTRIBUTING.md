@@ -41,7 +41,8 @@ translify/
 │   ├── translify-config/ # .translify/config.yml, .env, the JSON Schema, migration from 1.x
 │   ├── translify-core/   # Scanning, key extraction (oxc), catalogs, checks and fixes
 │   ├── translify-ai/     # OpenAI and OpenRouter: translate and review
-│   └── translify-cli/    # The translify command and the studio
+│   ├── translify-cli/    # The translify command and the studio
+│   └── translify-desktop/ # The desktop application (GPUI)
 ├── packages/
 │   ├── runtime/          # The application runtime's source (internal)
 │   └── cli/              # @ndnci/translify: the runtime library and the binary's launcher
@@ -49,7 +50,7 @@ translify/
 │   ├── docs/             # VitePress documentation and the browser translator
 │   └── demo-nextjs/      # Demo Next.js application
 ├── scripts/              # install.sh, install.ps1, uninstall.sh
-└── packaging/            # Release archives and npm platform packages
+└── packaging/            # Release archives, npm platform packages, the Linux menu entry
 ```
 
 ---
@@ -80,7 +81,10 @@ the configuration model, regenerate it with
 
 - **Rust** — `cargo fmt`, and
   `cargo clippy --workspace --all-targets -- -D warnings` without warnings. The
-  minimum supported Rust version is 1.98.
+  minimum supported Rust version is 1.98; the desktop application
+  (`crates/translify-desktop`, built with GPUI) needs 1.100. On Linux, building
+  it needs the development packages of `libxcb`, `libxkbcommon` (with its X11
+  part), `libwayland`, `fontconfig` and `freetype`.
 - **TypeScript strict mode** — all code must type-check with zero errors.
 - **ESLint** — run `pnpm lint` to check. Fix all warnings.
 - **Prettier** — run `pnpm format` before committing.

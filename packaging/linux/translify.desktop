@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Translify
+GenericName=Translation editor
+Comment=Check, fix, translate and review the translations of an application
+Exec=translify-desktop
+Icon=translify
+Terminal=false
+Categories=Development;Translation;
+Keywords=i18n;l10n;translation;locale;json;
+StartupWMClass=translify

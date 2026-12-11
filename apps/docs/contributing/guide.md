@@ -4,7 +4,8 @@ Thanks for helping improve Translify.
 
 ## Prerequisites
 
-- Rust 1.98 or later ([rustup](https://rustup.rs))
+- Rust 1.98 or later ([rustup](https://rustup.rs)); 1.100 for the desktop
+  application
 - Node.js 22+ and pnpm 10+, for the runtime library, the documentation and the
   repository's checks
 - Git
@@ -23,6 +24,12 @@ Run the command from the repository on a project:
 ```bash
 cargo run -p translify-cli -- --cwd ../my-app audit
 ```
+
+The desktop application is built with [GPUI](https://www.gpui.rs) and needs a
+newer Rust than the rest (its own `rust-version`). On Linux, building it needs
+the development packages of `libxcb`, `libxkbcommon` (with its X11 part),
+`libwayland`, `fontconfig` and `freetype`; `cargo run -p translify-desktop`
+starts it.
 
 ## Checks
 

@@ -8,7 +8,7 @@ use translify_cli::checks::CheckArgs;
 use translify_cli::fixes::{AddLanguagesArgs, AddMissingArgs, AuditFixArgs, HardcodedFixArgs, OptimizeArgs, SplitArgs};
 use translify_cli::review::ReviewArgs;
 use translify_cli::translate::TranslateArgs;
-use translify_cli::{checks, fixes, project, report, review, setup, studio, translate, upgrade};
+use translify_cli::{checks, fixes, project, report, review, setup, studio, translate, ui, upgrade};
 
 #[derive(Debug, Parser)]
 #[command(name = "translify", version, about = "Checks, fixes, translates and reviews the translations of a project", max_term_width = 100)]
@@ -88,6 +88,8 @@ enum Command {
         #[arg(long)]
         no_open: bool,
     },
+    /// Opens the project in the desktop application, or its list of projects outside one.
+    Ui,
     /// Installs the latest release, or VERSION, the way translify was installed.
     Upgrade {
         /// The version to install, such as 2.0.1; defaults to the latest.
@@ -132,6 +134,7 @@ fn main() -> ExitCode {
         Command::Studio { port, no_open } => {
             project::open(&start, config).and_then(|project| studio::serve(&project, studio::StudioOptions { port: *port, open: !no_open }))
         }
+        Command::Ui => ui::open(&start),
         Command::Upgrade { release } => upgrade::upgrade(&start, release.as_deref()),
     };
     result.unwrap_or_else(|error| {

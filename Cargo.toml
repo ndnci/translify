@@ -25,6 +25,7 @@ expect_used = "warn"
 translify-config = { path = "crates/translify-config" }
 translify-core = { path = "crates/translify-core" }
 translify-ai = { path = "crates/translify-ai" }
+translify-cli = { path = "crates/translify-cli" }
 
 anstream = "1.0"
 anstyle = "1.0"

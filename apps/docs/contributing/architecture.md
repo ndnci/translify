@@ -6,12 +6,13 @@ TypeScript, which also installs the command.
 
 ## Rust crates
 
-| Crate              | Responsibility                                                                                     |
-| ------------------ | -------------------------------------------------------------------------------------------------- |
-| `translify-config` | Reading `.translify/config.yml` and `.env`, the JSON Schema, converting Translify 1 configurations |
-| `translify-core`   | Finding files, extracting keys and hardcoded text (with oxc), catalogs, checks and fixes           |
-| `translify-ai`     | OpenAI and OpenRouter requests: translating catalogs, reviewing translations                       |
-| `translify-cli`    | The `translify` command: options, output, reports, the studio and `upgrade`                        |
+| Crate               | Responsibility                                                                                     |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| `translify-config`  | Reading `.translify/config.yml` and `.env`, the JSON Schema, converting Translify 1 configurations |
+| `translify-core`    | Finding files, extracting keys and hardcoded text (with oxc), catalogs, checks and fixes           |
+| `translify-ai`      | OpenAI and OpenRouter requests: translating catalogs, reviewing translations                       |
+| `translify-cli`     | The `translify` command: options, output, reports, the studio and `upgrade`                        |
+| `translify-desktop` | The desktop application (GPUI), on top of the other crates                                         |
 
 Most commands follow the same steps:
 
@@ -44,7 +45,7 @@ package that npm installed as an optional dependency and runs it.
 
 ## Releases
 
-A `vX.Y.Z` tag starts `.github/workflows/release.yml`: it builds the binary for
-every platform, publishes a GitHub release with the archives, their checksums
-and the installers, then the npm packages. `container.yml` publishes the Docker
-image.
+A `vX.Y.Z` tag starts `.github/workflows/release.yml`: it builds the binary and
+the desktop application for every platform, publishes a GitHub release with the
+archives, their checksums and the installers, then the npm packages.
+`container.yml` publishes the Docker image.

@@ -60,21 +60,42 @@ pub fn init(dir: &Path, force: bool) -> anyhow::Result<ExitCode> {
     if !force && let Some(old) = legacy::find(dir) {
         bail!("{} is a Translify 1 configuration: run `translify migrate` to convert it", old.display());
     }
-    fs::create_dir_all(dir.join(translify_config::DIR)).with_context(|| format!("cannot create {}", translify_config::DIR))?;
-    fs::write(&path, TEMPLATE).with_context(|| format!("cannot write {}", path.display()))?;
-    report::file_change('+', &path, dir);
-    let messages = dir.join("messages");
-    if !messages.exists() {
-        fs::create_dir_all(&messages).context("cannot create messages/")?;
-        let catalog = messages.join("en.json");
-        fs::write(&catalog, "{}\n").context("cannot write messages/en.json")?;
-        report::file_change('+', &catalog, dir);
+    for file in set_up(dir, "en", "messages", &["en".to_owned()])? {
+        report::file_change('+', &file, dir);
     }
     report::success("Translify is set up. Next:");
     println!("  1. adjust {} to the project", translify_config::FILE);
     println!("  2. translify audit          a report of missing, unused, duplicate and inconsistent keys");
     println!("  3. translify add-missing    adds the keys used in the code to the catalogs");
     Ok(ExitCode::SUCCESS)
+}
+
+/// The configuration `init` writes, for a project whose default language is `default_language`,
+/// with its catalogs in the directory `catalogs` (relative to the project) and served in
+/// `locales`.
+pub fn template(default_language: &str, catalogs: &str, locales: &[String]) -> String {
+    let catalogs = catalogs.trim().trim_matches('/');
+    TEMPLATE
+        .replace("default_language: en", &format!("default_language: {default_language}"))
+        .replace("\"messages/", &format!("\"{catalogs}/"))
+        .replace("locales: [en]", &format!("locales: [{}]", locales.join(", ")))
+}
+
+/// Writes `.translify/config.yml` (see [`template`]) and, when the `catalogs` directory does
+/// not exist yet, the default language's empty catalog in it. Returns the files written.
+pub fn set_up(dir: &Path, default_language: &str, catalogs: &str, locales: &[String]) -> anyhow::Result<Vec<PathBuf>> {
+    let path = dir.join(translify_config::FILE);
+    fs::create_dir_all(dir.join(translify_config::DIR)).with_context(|| format!("cannot create {}", translify_config::DIR))?;
+    fs::write(&path, template(default_language, catalogs, locales)).with_context(|| format!("cannot write {}", path.display()))?;
+    let mut written = vec![path];
+    let directory = dir.join(catalogs.trim().trim_matches('/'));
+    if !directory.exists() {
+        fs::create_dir_all(&directory).with_context(|| format!("cannot create {}", directory.display()))?;
+        let catalog = directory.join(format!("{default_language}.json"));
+        fs::write(&catalog, "{}\n").with_context(|| format!("cannot write {}", catalog.display()))?;
+        written.push(catalog);
+    }
+    Ok(written)
 }
 
 /// Converts the Translify 1 project in `dir`, or with `all`, every one below it.
@@ -185,6 +206,22 @@ mod tests {
         assert_eq!(config.source, translify_config::Source::default());
         assert_eq!(config.extraction, translify_config::Extraction::default());
         assert_eq!(config.translations.files, ["messages/**/*.json"]);
+    }
+
+    #[test]
+    fn fills_the_template_with_the_project_languages() {
+        let text = template("fr", "locales/", &["fr".to_owned(), "de".to_owned()]);
+        let config = translify_config::parse(&text, Path::new(translify_config::FILE)).unwrap();
+        assert_eq!(config.translations.default_language, "fr");
+        assert_eq!(config.translations.files, ["locales/**/*.json"]);
+        assert_eq!(config.routing.locales, ["fr", "de"]);
+        assert_eq!(template("en", "messages", &["en".to_owned()]), TEMPLATE);
+
+        let dir = tempfile::tempdir().unwrap();
+        let written = set_up(dir.path(), "fr", "locales", &["fr".to_owned()]).unwrap();
+        assert_eq!(written, [dir.path().join(translify_config::FILE), dir.path().join("locales/fr.json")]);
+        assert_eq!(fs::read_to_string(dir.path().join("locales/fr.json")).unwrap(), "{}\n");
+        assert_eq!(set_up(dir.path(), "fr", "locales", &["fr".to_owned()]).unwrap().len(), 1);
     }
 
     #[test]
