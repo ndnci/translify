@@ -63,3 +63,6 @@ packages/cli/CHANGELOG.md
 /target
 # Test fixtures that sit in directories ignored above
 !crates/*/tests/fixtures/**/.cache
+
+# The binary the npm launcher downloads
+packages/cli/vendor

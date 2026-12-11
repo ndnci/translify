@@ -46,8 +46,9 @@ binary. See [Migrating from 1.x](https://ndnci.github.io/translify/guide/migrati
   `SHA256SUMS` and install it for the current user, with an uninstaller. Static
   binaries for Linux x64 and arm64, macOS x64 and arm64, Windows x64.
 - A Docker image, `ghcr.io/ndnci/translify`, holding the static binary alone.
-- `npm install @ndnci/translify` installs the binary through a platform package
-  (`@ndnci/translify-linux-x64`, …) and a launcher.
+- `npm install @ndnci/translify` still installs one package: its launcher
+  downloads the binary for the system from the GitHub release on the first run,
+  checks it against `SHA256SUMS` and keeps it in the package.
 - `translify upgrade [VERSION]` updates an installation the way it was made:
   the installer for a release, the npm command for an npm installation.
 - `translify review` has the AI model score existing translations and suggest

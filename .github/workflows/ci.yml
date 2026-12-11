@@ -61,10 +61,6 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
-      - name: The npm launcher runs
-        # Without a platform package it must explain how to get one.
-        run: node packages/cli/bin/translify.js --version 2>&1 | grep -q "no translify binary for"
-
   # The Rust workspace (crates/): formatting, lints, tests on every released platform, the
   # minimum Rust version and the dependency policy (deny.toml).
   rust-checks:

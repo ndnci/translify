@@ -93,12 +93,17 @@ npm install --save-dev @ndnci/translify
 ```
 
 `@ndnci/translify` is both the [application runtime](./runtime) and a small
-launcher for the binary. npm installs the binary through an optional dependency
-built for your system (`@ndnci/translify-linux-x64`,
-`@ndnci/translify-linux-arm64`, `@ndnci/translify-darwin-x64`,
-`@ndnci/translify-darwin-arm64` or `@ndnci/translify-win32-x64`) and skips the
-others. Installing with `--omit=optional` (or `--no-optional`) leaves the binary
-out: the launcher then says so and how to get it.
+launcher for the binary. On its first run, the launcher downloads the binary for
+your system from the GitHub release of the same version, checks it against the
+release's `SHA256SUMS` and keeps it in the package (or in your user cache when
+the package is read-only), so later runs start at once and npm removes it with
+the package. The first run therefore needs access to `github.com`:
+
+- `TRANSLIFY_DOWNLOAD_URL` downloads from a mirror of
+  `https://github.com/ndnci/translify/releases/download` instead;
+- `TRANSLIFY_BINARY=/path/to/translify` runs a binary you installed yourself,
+  without downloading anything;
+- behind a proxy, set `NODE_USE_ENV_PROXY=1` so that Node.js uses `HTTPS_PROXY`.
 
 Without installing anything:
 

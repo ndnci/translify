@@ -50,7 +50,7 @@ translify/
 │   ├── docs/             # VitePress documentation and the browser translator
 │   └── demo-nextjs/      # Demo Next.js application
 ├── scripts/              # install.sh, install.ps1, uninstall.sh
-└── packaging/            # Release archives, npm platform packages, the Linux menu entry
+└── packaging/            # Release archives, the npm package, the Linux menu entry
 ```
 
 ---
@@ -141,16 +141,17 @@ The tag starts [`.github/workflows/release.yml`](.github/workflows/release.yml):
    Windows (x64);
 3. publishes a GitHub release with the archives, `SHA256SUMS`, the installers
    and build provenance attestations;
-4. publishes the npm platform packages (`@ndnci/translify-linux-x64`, …), then
-   `@ndnci/translify`, with provenance. A version with a pre-release suffix
-   (`2.1.0-rc.1`) is a GitHub pre-release and goes to the `next` npm tag.
+4. publishes `@ndnci/translify` to npm, with provenance. The package holds no
+   binary: its launcher downloads the one of its version from the GitHub release
+   on the first run. A version with a pre-release suffix (`2.1.0-rc.1`) is a
+   GitHub pre-release and goes to the `next` npm tag.
 
 [`.github/workflows/container.yml`](.github/workflows/container.yml) publishes
 the Docker image `ghcr.io/ndnci/translify` for the tag, and `edge` for `main`.
 
-npm publishing uses **trusted publishing (OIDC)**, configured once per package
-on npmjs.com (GitHub Actions, repository `ndnci/translify`, workflow
-`release.yml`); an `NPM_TOKEN` secret serves as a fallback until it is.
+npm publishing uses **trusted publishing (OIDC)**, configured for
+`@ndnci/translify` on npmjs.com (GitHub Actions, repository `ndnci/translify`,
+workflow `release.yml`): no token is stored.
 
 ---
 

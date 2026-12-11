@@ -1,7 +1,7 @@
 # Builds every archive of a version (the command line and the desktop application) when its
-# tag (vX.Y.Z) is pushed, publishes the GitHub release with checksums, the installers and build provenance attestations, then the npm
-# packages: one per platform with its binary, and @ndnci/translify (the launcher and the
-# runtime library).
+# tag (vX.Y.Z) is pushed, publishes the GitHub release with checksums, the installers and build
+# provenance attestations, then the npm package @ndnci/translify (the runtime library and a
+# launcher that downloads the binary of its version from that release on its first run).
 #
 # Pushing the tag is the maintainer's decision to release: nothing is published before the
 # version check and every build have passed. Versions with a suffix (2.1.0-rc.1) are marked as
@@ -193,10 +193,10 @@ jobs:
 
   npm:
     name: Publish to npm
+    # After the release: the launcher downloads its binary from it.
     needs: [version, release]
     runs-on: ubuntu-24.04
-    # Trusted publishing (OIDC) for each package, configured on npmjs.com; NPM_TOKEN serves
-    # for packages that do not exist yet.
+    # Trusted publishing (OIDC), configured for @ndnci/translify on npmjs.com: no token.
     permissions:
       contents: read
       id-token: write
@@ -213,22 +213,14 @@ jobs:
           node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install --global npm@latest
       - run: pnpm install --frozen-lockfile
       # The runtime library: packages/cli/dist.
       - run: pnpm turbo run build --filter=@ndnci/translify
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist/
-      - run: packaging/npm.sh "$VERSION" dist
-      - name: Publish the platform packages, then @ndnci/translify
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: packaging/npm.sh "$VERSION"
+      - name: Publish @ndnci/translify
         run: |
           tag=latest
           [ "$PRERELEASE" = true ] && tag=next
-          for package in target/npm/*/; do
-            [ "$(basename "$package")" = translify ] && continue
-            npm publish "$package" --access public --provenance --tag "$tag"
-          done
           npm publish target/npm/translify --access public --provenance --tag "$tag"
