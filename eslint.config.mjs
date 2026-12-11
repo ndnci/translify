@@ -50,6 +50,9 @@ export default [
       '**/.vitepress/dist/**',
       '**/.vitepress/.temp/**',
       '**/next-env.d.ts',
+      // Rust: build output, and test fixtures that are sample input, not project code.
+      'target/**',
+      'crates/*/tests/fixtures/**',
     ],
   },
 ];

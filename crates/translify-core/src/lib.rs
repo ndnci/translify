@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod detect;
 pub mod extract;
 pub mod optimize;
+pub mod rewrite;
 pub mod scan;
 pub mod split;
 pub mod sync;

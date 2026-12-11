@@ -1,0 +1,9 @@
+{
+  // Comments and trailing commas are allowed, as in TypeScript.
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "@/*": ["./src/*"],
+    },
+  },
+}

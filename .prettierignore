@@ -10,3 +10,6 @@ coverage
 pnpm-lock.yaml
 CHANGELOG.md
 packages/cli/src/locales/data.json
+# Rust: build output, and test fixtures whose formatting is part of the test
+/target
+crates/*/tests/fixtures
