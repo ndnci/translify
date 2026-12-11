@@ -61,3 +61,5 @@ packages/cli/README.md
 packages/cli/CHANGELOG.md
 # Rust
 /target
+# Test fixtures that sit in directories ignored above
+!crates/*/tests/fixtures/**/.cache
