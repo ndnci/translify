@@ -49,7 +49,9 @@ pub struct Migrated {
 
 /// The Translify 1 configuration of the project in `dir`, if it has one.
 pub fn find(dir: &Path) -> Option<PathBuf> {
-    DIRS.iter().flat_map(|sub| NAMES.iter().map(move |name| dir.join(sub).join(name))).find(|path| path.is_file())
+    DIRS.iter()
+        .flat_map(|sub| NAMES.iter().map(move |name| if *sub == "." { dir.join(name) } else { dir.join(sub).join(name) }))
+        .find(|path| path.is_file())
 }
 
 /// The nearest directory, from `start` upwards, with a Translify 1 configuration and no
