@@ -64,3 +64,179 @@ pub fn portable(path: &Path) -> String {
 pub fn plural(count: usize, singular: &str, plural: &str) -> String {
     format!("{count} {}", if count == 1 { singular } else { plural })
 }
+
+/// A path relative to the project root, with `/` separators; the path itself when outside it.
+pub fn relative(path: &Path, root: &Path) -> String {
+    portable(path.strip_prefix(root).unwrap_or(path))
+}
+
+/// `  … and 3 more`, under a list cut at `shown` items.
+pub fn more(total: usize, shown: usize, indent: &str, what: &str) {
+    if total > shown {
+        println!("{indent}{DIM}… and {} more{what}{DIM:#}", total - shown);
+    }
+}
+
+/// A table with a bold header row, columns padded to their widest cell. `style` colors a cell
+/// from its column and text.
+pub fn table(headers: &[&str], rows: &[Vec<String>], style: impl Fn(usize, &str) -> Style) {
+    let widths: Vec<usize> = headers
+        .iter()
+        .enumerate()
+        .map(|(column, header)| rows.iter().map(|row| width(&row[column])).max().unwrap_or(0).max(width(header)))
+        .collect();
+    let last = headers.len().saturating_sub(1);
+    let header: Vec<String> = headers
+        .iter()
+        .zip(&widths)
+        .enumerate()
+        .map(|(column, (header, width))| {
+            format!("{BOLD}{}{BOLD:#}", if column == last { (*header).to_owned() } else { pad(header, *width) })
+        })
+        .collect();
+    println!("  {}", header.join("  "));
+    let rule: Vec<String> = widths.iter().map(|width| format!("{DIM}{}{DIM:#}", "─".repeat(*width))).collect();
+    println!("  {}", rule.join("  "));
+    for row in rows {
+        let cells: Vec<String> = row
+            .iter()
+            .enumerate()
+            .map(|(column, cell)| {
+                let cell_style = style(column, cell);
+                let text = if column + 1 == row.len() { cell.clone() } else { pad(cell, widths[column]) };
+                format!("{cell_style}{text}{cell_style:#}")
+            })
+            .collect();
+        println!("  {}", cells.join("  "));
+    }
+}
+
+/// The width of a cell, in characters.
+pub fn width(text: &str) -> usize {
+    text.chars().count()
+}
+
+/// `text` padded with spaces to `width` characters.
+pub fn pad(text: &str, width: usize) -> String {
+    format!("{text}{}", " ".repeat(width.saturating_sub(self::width(text))))
+}
+
+/// The first `limit` characters of a value, quoted, on one line.
+pub fn excerpt(text: &str, limit: usize) -> String {
+    let flat = text.replace(['\n', '\r'], " ");
+    if flat.chars().count() > limit { format!("\"{}…\"", flat.chars().take(limit).collect::<String>()) } else { format!("\"{flat}\"") }
+}
+
+/// A count with thousands separators, as `toLocaleString("en-US")` writes it.
+pub fn thousands(count: u64) -> String {
+    let digits = count.to_string();
+    let mut out = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+/// A cost in US dollars: four decimals, six below a cent.
+pub fn usd(value: f64) -> String {
+    let decimals = if value > 0.0 && value < 0.01 { 6 } else { 4 };
+    format!("${value:.decimals$}")
+}
+
+/// Tokens and cost of AI requests, as a section.
+pub fn usage(usage: &translify_ai::Usage) {
+    heading("AI usage");
+    for (label, count) in
+        [("Prompt tokens", usage.prompt_tokens), ("Completion tokens", usage.completion_tokens), ("Total tokens", usage.total_tokens)]
+    {
+        if let Some(count) = count {
+            field(label, thousands(count));
+        }
+    }
+    if let Some(cost) = usage.cost_usd {
+        field("Cost", usd(cost));
+    }
+}
+
+/// Tokens and cost of AI requests, on one line: `1,234 tokens / $0.0012`.
+pub fn usage_inline(usage: &translify_ai::Usage) -> String {
+    let mut parts = Vec::new();
+    if let Some(total) = usage.total_tokens {
+        parts.push(format!("{} tokens", thousands(total)));
+    }
+    if let Some(cost) = usage.cost_usd {
+        parts.push(usd(cost));
+    }
+    parts.join(" / ")
+}
+
+/// Writes a report for CI: JSON when the file name ends in `.json`, otherwise an indented plain
+/// text listing, as Translify 1 writes them. A relative path is relative to the current
+/// directory.
+pub fn write_output(path: &Path, data: &serde_json::Value) -> anyhow::Result<()> {
+    use anyhow::Context;
+    let json = path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("json"));
+    let text = if json { serde_json::to_string_pretty(data)? + "\n" } else { plain_text(data, "") };
+    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).with_context(|| format!("cannot create {}", parent.display()))?;
+    }
+    std::fs::write(path, text).with_context(|| format!("cannot write {}", path.display()))
+}
+
+fn plain_text(data: &serde_json::Value, indent: &str) -> String {
+    use serde_json::Value;
+    let mut out = String::new();
+    let Value::Object(object) = data else { return format!("{indent}{data}\n") };
+    for (key, value) in object {
+        match value {
+            Value::Array(items) => {
+                out.push_str(&format!("{indent}{key}: {}\n", plural(items.len(), "item", "items")));
+                for item in items {
+                    let text = match item {
+                        Value::String(text) => text.clone(),
+                        other => other.to_string(),
+                    };
+                    out.push_str(&format!("{indent}  - {text}\n"));
+                }
+            }
+            Value::Object(_) => {
+                out.push_str(&format!("{indent}{key}:\n"));
+                out.push_str(&plain_text(value, &format!("{indent}  ")));
+            }
+            Value::String(text) => out.push_str(&format!("{indent}{key}: {text}\n")),
+            Value::Null => out.push_str(&format!("{indent}{key}: null\n")),
+            other => out.push_str(&format!("{indent}{key}: {other}\n")),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_numbers() {
+        assert_eq!(thousands(0), "0");
+        assert_eq!(thousands(999), "999");
+        assert_eq!(thousands(1_234_567), "1,234,567");
+        assert_eq!(usd(0.0), "$0.0000");
+        assert_eq!(usd(0.004_2), "$0.004200");
+        assert_eq!(usd(1.5), "$1.5000");
+    }
+
+    #[test]
+    fn writes_plain_text_reports() {
+        let data = serde_json::json!({"timestamp": "now", "missingKeys": [{"key": "a"}], "nested": {"count": 2}, "none": []});
+        assert_eq!(plain_text(&data, ""), "timestamp: now\nmissingKeys: 1 item\n  - {\"key\":\"a\"}\nnested:\n  count: 2\nnone: 0 items\n");
+    }
+
+    #[test]
+    fn cuts_excerpts() {
+        assert_eq!(excerpt("a\nb", 10), "\"a b\"");
+        assert_eq!(excerpt("abcdef", 3), "\"abc…\"");
+    }
+}

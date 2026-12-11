@@ -135,7 +135,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 }
 
 /// The current time in ISO 8601, UTC, with milliseconds, as JavaScript's `toISOString`.
-fn now_iso() -> String {
+pub fn now_iso() -> String {
     let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     iso(elapsed.as_secs(), elapsed.subsec_millis())
 }

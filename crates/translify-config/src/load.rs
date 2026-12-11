@@ -1,3 +1,4 @@
+// Sample French paths. cspell:ignore propos
 //! Finding and reading `.translify/config.yml`.
 
 use std::fmt;

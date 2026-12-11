@@ -1,3 +1,4 @@
+// Sample French paths. cspell:ignore propos
 //! `init`, `migrate`, `check-config` and `schema`: the commands about the configuration itself.
 
 use std::fs;

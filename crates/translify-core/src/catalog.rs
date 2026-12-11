@@ -22,7 +22,7 @@ use serde_json::{Map, Value};
 use translify_config::Translations;
 
 pub(crate) use edit::duplicate_declarations;
-pub use edit::{Added, Style, add_keys, blank_values, quote, remove_duplicate_keys, remove_keys, render, sort_keys, utf16_cmp};
+pub use edit::{Added, Style, add_keys, blank_values, quote, remove_duplicate_keys, remove_keys, render, set_values, sort_keys, utf16_cmp};
 pub use raw::SyntaxError;
 pub(crate) use raw::{BYTE_ORDER_MARK, Lines};
 

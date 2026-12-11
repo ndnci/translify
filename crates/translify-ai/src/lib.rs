@@ -14,7 +14,7 @@ pub mod testing;
 mod translate;
 
 pub use chat::{Chat, ChatRequest, ChatResponse, HttpChat, Message, RetryPolicy, Role, Usage};
-pub use checkpoint::{CHECKPOINT_FILE, Checkpoint, CheckpointSummary};
+pub use checkpoint::{CHECKPOINT_FILE, Checkpoint, CheckpointSummary, now_iso};
 pub use error::Error;
 pub use translate::{
     BatchTranslation, FileProgress, JobResult, Progress, TranslateJob, TranslateOptions, entries_to_translate, reference_signature,

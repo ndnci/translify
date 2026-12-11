@@ -84,6 +84,49 @@ pub fn add_keys(text: &str, style: &Style, additions: &[(String, String)]) -> Re
     Ok(Added { text, added, conflicts })
 }
 
+/// Sets dot keys to string values. A key that holds a value other than an object gets the new
+/// value in place, at every declaration; the other keys are added as [`add_keys`] adds them.
+/// In the outcome, `added` lists every key set, replaced or new, in order.
+pub fn set_values(text: &str, style: &Style, values: &[(String, String)]) -> Result<Added, SyntaxError> {
+    let root = raw::parse(text)?;
+    let Kind::Object(members) = &root.kind else { return Err(not_an_object(&root)) };
+    // Value spans by start offset: a key set twice keeps its last value.
+    let mut spans: BTreeMap<usize, (usize, String)> = BTreeMap::new();
+    let mut set = Vec::new();
+    let mut missing = Vec::new();
+    for (key, value) in values {
+        let mut paths = Vec::new();
+        resolve_all(members, key, &mut Vec::new(), &mut paths);
+        let nodes: Vec<&Node> = paths.iter().filter_map(|path| node_at(members, path)).collect();
+        if nodes.is_empty() {
+            missing.push((key.clone(), value.clone()));
+            continue;
+        }
+        for node in nodes {
+            spans.insert(node.start, (node.end, quote(value)));
+        }
+        set.push(key.clone());
+    }
+    let mut out = text.to_owned();
+    for (start, (end, value)) in spans.into_iter().rev() {
+        out.replace_range(start..end, &value);
+    }
+    let added = add_keys(&out, style, &missing)?;
+    set.extend(added.added);
+    Ok(Added { text: added.text, added: set, conflicts: added.conflicts })
+}
+
+/// The value of the member at a path of member indices.
+fn node_at<'a>(members: &'a [Member], path: &[usize]) -> Option<&'a Node> {
+    let (first, rest) = path.split_first()?;
+    let node = &members.get(*first)?.value;
+    match (&node.kind, rest.is_empty()) {
+        (_, true) => Some(node),
+        (Kind::Object(children), false) => node_at(children, rest),
+        _ => None,
+    }
+}
+
 /// Removes dot keys from a catalog's text, every declaration of each, and the parent objects
 /// that become empty. Keys that are not there are ignored.
 pub fn remove_keys(text: &str, keys: &[String]) -> Result<String, SyntaxError> {
@@ -590,6 +633,22 @@ mod tests {
         assert_eq!(remove_keys(text, &["a".into(), "b.c".into(), "d".into()]).unwrap(), "{\n  \"e\": {}\n}\n");
         assert_eq!(remove_keys("{\"a\": {\"b\": \"1\"}}", &["a.b".into()]).unwrap(), "{}");
         assert_eq!(remove_keys(text, &["nope".into(), "b".into()]).unwrap(), text);
+    }
+
+    #[test]
+    fn sets_values_in_place_and_adds_the_others() {
+        let text = "{\n    \"a\": {\"b\": \"x\", \"n\": 1},\n    \"c\": \"\",\n    \"c\": \"old\"\n}\n";
+        let set =
+            set_values(text, &Style::detect(text), &additions(&[("a.b", "y \"q\""), ("c", "z"), ("a.n", "2"), ("d.e", "new")])).unwrap();
+        assert_eq!(
+            set.text,
+            "{\n    \"a\": {\"b\": \"y \\\"q\\\"\", \"n\": \"2\"},\n    \"c\": \"z\",\n    \"c\": \"z\",\n    \"d\": {\n        \"e\": \"new\"\n    }\n}\n"
+        );
+        assert_eq!(set.added, ["a.b", "c", "a.n", "d.e"]);
+        let conflicts = set_values("{\"a\": {\"b\": \"x\"}}", &Style::default(), &additions(&[("a", "v"), ("a.b.c", "v")])).unwrap();
+        assert_eq!(conflicts.conflicts, ["a", "a.b.c"]);
+        assert_eq!(conflicts.text, "{\"a\": {\"b\": \"x\"}}");
+        assert!(conflicts.added.is_empty());
     }
 
     #[test]

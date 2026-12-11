@@ -1,13 +1,17 @@
 Adlm
 Ahliman
+anstream
+anstyle
 Avaric
 cioc
 CLDR
+codegen
 deepl
 deepseek
 demonyms
 dupkey
 feff
+fract
 globset
 Hebr
 Hinnant
@@ -19,8 +23,10 @@ Interslavic
 Laravel
 latlng
 Lezghian
+lookarounds
 Mand
 messageformat
+msvc
 ndnci
 ngrams
 Nkoo
@@ -31,6 +37,7 @@ quasis
 Rohg
 rposition
 Samr
+schemars
 Segoe
 selectordinal
 softprops

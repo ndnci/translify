@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use translify_config::{Config, legacy};
+use translify_core::catalog::{self, CatalogFile};
+use translify_core::extract::{self, Extraction};
 
 use crate::report;
 
@@ -17,6 +19,42 @@ pub struct Project {
     pub config_path: PathBuf,
     /// Its content.
     pub config: Config,
+}
+
+impl Project {
+    /// The project's catalogs.
+    pub fn catalogs(&self) -> anyhow::Result<Vec<CatalogFile>> {
+        Ok(catalog::load(&self.root, &self.config.translations)?)
+    }
+
+    /// The project's catalogs; an error when the default language has none.
+    pub fn catalogs_with_default(&self) -> anyhow::Result<Vec<CatalogFile>> {
+        let files = self.catalogs()?;
+        let default_language = &self.config.translations.default_language;
+        if !files.iter().any(|file| &file.language == default_language) {
+            bail!(
+                "no catalog of the default language \"{default_language}\" in translations.files ({})",
+                self.config.translations.files.join(", ")
+            );
+        }
+        Ok(files)
+    }
+
+    /// The keys and hardcoded text of the source files. Files that could not be read or parsed
+    /// are reported as warnings; the rest of a file with a syntax error is still analyzed.
+    pub fn extract(&self) -> Extraction {
+        let extraction = extract::extract(&self.root, &self.config);
+        for (path, error) in extraction.errors() {
+            let separator = if error.starts_with(|character: char| character.is_ascii_digit()) { ":" } else { ": " };
+            report::warning(format!("{}{separator}{error}", self.relative(path)));
+        }
+        extraction
+    }
+
+    /// A path relative to the project root, with `/` separators.
+    pub fn relative(&self, path: &Path) -> String {
+        report::relative(path, &self.root)
+    }
 }
 
 /// Opens the project of `start` (the nearest one upwards), or the configuration file given
