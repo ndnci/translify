@@ -103,6 +103,10 @@ node dist/index.js --help
 4. Commit using Conventional Commits
 5. Push and open a PR against `main`
 
+`main` is protected: every change goes through a pull request, which must pass
+the **CI ok** check and is squash-merged by the maintainer. The PR title becomes
+the commit message, so write it as a Conventional Commit too.
+
 ### Changeset (for library changes)
 
 If your change affects a published package, add a changeset:
