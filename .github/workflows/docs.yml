@@ -8,8 +8,6 @@ on:
       - 'packages/cli/package.json'
       - 'packages/cli/src/locales/**'
       - '.github/workflows/docs.yml'
-    tags:
-      - 'v*'
   workflow_dispatch:
 
 concurrency:
