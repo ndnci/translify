@@ -37,7 +37,8 @@ use oxc_parser::{ParseOptions, Parser, ParserReturn};
 use oxc_semantic::{AstNodes, NodeId, Scoping, SemanticBuilder, SymbolId};
 use oxc_span::{GetSpan, SourceType, Span};
 use rayon::prelude::*;
-use regex::Regex;
+// Patterns from the configuration are JavaScript regular expressions: lookarounds included.
+use fancy_regex::Regex;
 use serde::Serialize;
 use translify_config::Config;
 
@@ -229,7 +230,7 @@ impl Rules {
     fn ignores_key(&self, key: &str) -> bool {
         key.trim_matches(is_js_whitespace).is_empty()
             || self.ignored_words.contains(key)
-            || self.ignored_patterns.iter().any(|pattern| pattern.is_match(key))
+            || self.ignored_patterns.iter().any(|pattern| pattern.is_match(key).unwrap_or(false))
     }
 
     /// Whether normalized hardcoded text is not reported.

@@ -10,7 +10,8 @@ use std::path::{Component, Path, PathBuf};
 
 use globset::{Glob, GlobBuilder, GlobSet, GlobSetBuilder};
 use ignore::WalkBuilder;
-use regex::Regex;
+// Patterns from the configuration are JavaScript regular expressions: lookarounds included.
+use fancy_regex::Regex;
 use translify_config::{Config, Detection};
 
 /// The source files of the project in `root`, sorted as Translify 1 sorted them (by their path
@@ -89,7 +90,7 @@ impl DetectionFilter {
         let text = slash_path(path);
         let name = path.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
         self.paths_containing.iter().any(|part| text.contains(part.as_str()))
-            || self.filenames_matching.iter().any(|pattern| pattern.is_match(&name))
+            || self.filenames_matching.iter().any(|pattern| pattern.is_match(name.as_ref()).unwrap_or(false))
             || self.files_containing.iter().any(|part| content.contains(part.as_str()))
     }
 

@@ -137,7 +137,8 @@ pub fn validate(config: &Config) -> Vec<Problem> {
         ("detection.ignore_filenames_matching", &config.detection.ignore_filenames_matching),
     ] {
         for pattern in patterns {
-            if let Err(error) = regex::Regex::new(pattern) {
+            // JavaScript regular expressions: lookarounds are allowed.
+            if let Err(error) = fancy_regex::Regex::new(pattern) {
                 fail(name, format!("`{pattern}` is not a valid regular expression ({})", first_line(&error.to_string())));
             }
         }
@@ -218,6 +219,12 @@ mod tests {
         };
         assert_eq!(location.0.map(|(line, _)| line), Some(2));
         assert!(message.contains("unknown field `default_lang`"), "{message}");
+    }
+
+    #[test]
+    fn accepts_javascript_lookarounds() {
+        let config = parse_text("extraction:\n  ignored_patterns: ['^(?=.*[-:/])\\S+$']\n").unwrap();
+        assert_eq!(config.extraction.ignored_patterns.len(), 1);
     }
 
     #[test]
