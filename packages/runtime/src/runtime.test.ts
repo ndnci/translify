@@ -144,7 +144,7 @@ describe('configuration helpers', () => {
     expect(i18n.locale).toBe('fr');
   });
 
-  it('reuses the default language from translify.config', () => {
+  it('reuses the default language of the configuration', () => {
     const i18n = createI18nFromConfig(
       { translations: { default_language: 'en' } },
       { locale: 'fr', messages },

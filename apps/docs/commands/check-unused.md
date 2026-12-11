@@ -2,8 +2,6 @@
 
 # `translify check-unused`
 
-> Formerly `translify unused` — the old name still works but is deprecated.
-
 Detect translation keys that are defined in your JSON files but never referenced
 in source code.
 
@@ -17,10 +15,8 @@ translify check-unused --output report.json
 
 ## Example output
 
-```
-⚠ Found 5 unused keys
-
-▸ Unused keys
+```text
+✖ Found 5 unused keys
 
   messages/en.json [en]
     ⚠ old.navbar.home          "Home"
@@ -30,18 +26,23 @@ translify check-unused --output report.json
   messages/fr.json [fr]
     ⚠ old.navbar.home          "Accueil"
     ⚠ deprecated.footer.link   "Politique de confidentialité"
+
+ℹ Review them, then remove the stale keys (`translify audit-fix --include unused` removes them all).
 ```
 
 ## Options
 
-| Option            | Description                                        |
-| ----------------- | -------------------------------------------------- |
-| `--output <file>` | Write the report to a file (`.json` or plain text) |
+| Option            | Description                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `--output <FILE>` | Also write the findings to FILE: JSON when it ends in `.json`, plain text otherwise |
+
+And the [global options](./#global-options).
 
 ## Exit code
 
-- `0` — no unused keys found
-- `1` — unused keys found
+- `0`: no unused keys
+- `1`: unused keys found
+- `2`: the command could not run (configuration, options, unreadable file)
 
 ## Notes
 

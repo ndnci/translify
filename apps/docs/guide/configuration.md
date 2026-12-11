@@ -1,239 +1,280 @@
-<!-- Sample translations, not English. cspell:ignore actualites propos -->
+<!-- Sample French paths, not English. cspell:ignore actualites propos -->
 
 # Configuration
 
-Translify uses a `translify.config.ts` (or `.js`, `.json`) at your project root.
+A Translify project is a directory with a `.translify/config.yml`. Commands run
+in a subdirectory use the nearest project above it; `--cwd DIR` and
+`--config FILE` choose another. `translify init` creates the file and
+`translify check-config` checks it.
 
-## Config file locations
+Every setting has a default, so an empty file is a valid configuration: keep
+only what you change. Unknown fields are errors, so a typo such as
+`translation:` instead of `translations:` is reported with its line and column
+instead of being ignored.
 
-Translify searches for config files in this order:
+## JSON Schema
 
-1. `translify.config.ts`
-2. `translify.config.js`
-3. `translify.config.mjs`
-4. `translify.config.cjs`
-5. `translify.config.json`
-6. `config/translify.config.*`
-7. `.config/translify.config.*`
+The schema of the file is published at
+[`https://ndnci.github.io/translify/schema/config.json`](https://ndnci.github.io/translify/schema/config.json).
+Files written by `init` and `migrate` start with the line that tells editors
+with a YAML language server (VS Code's YAML extension, JetBrains IDEs, Zed,
+Neovim) to use it for completion, descriptions and validation:
 
-## Config style
-
-The generated config is a plain default export, so it works even when Translify
-is installed globally and not in your project dependencies:
-
-```ts
-export default {
-  // ...
-};
+```yaml
+# yaml-language-server: $schema=https://ndnci.github.io/translify/schema/config.json
 ```
 
-For editor autocomplete, install `@ndnci/translify` in the project and add a
-JSDoc type comment:
+`translify schema` prints the schema of the installed version, and
+`translify schema --out FILE` writes it.
 
-```ts
-// /** @type {import('@ndnci/translify/config').TranslifyConfig} */
-export default {
-  // ...
-};
+## A complete file
+
+Every field, with its default unless a comment says otherwise:
+
+```yaml
+# yaml-language-server: $schema=https://ndnci.github.io/translify/schema/config.json
+
+source:
+  include: ['src/**/*.{ts,tsx,js,jsx}', 'app/**/*.{ts,tsx,js,jsx}']
+  exclude:
+    - '**/*.test.*'
+    - '**/*.spec.*'
+    - '**/*.stories.*'
+    - '**/node_modules/**'
+    - '**/dist/**'
+    - '**/build/**'
+    - '**/.next/**'
+    - '**/.turbo/**'
+
+translations:
+  default_language: en
+  files: ['messages/**/*.json', 'locales/**/*.json', 'i18n/**/*.json']
+  split:
+    depth: 1
+    groups: [] # example: [auth, { name: tools, match: [tool, '^admin\.'] }]
+    group_match: keys
+    # output_pattern: "messages/{language}/{group}.json"   (not set by default)
+
+routing:
+  locales: [] # example: [en, fr]
+  locale_prefix: as-needed
+  locale_detection: true
+  locale_cookie:
+    name: translify_locale
+    max_age: 31536000
+    same_site: lax
+    secure: false
+  pathnames: {} # example: { /about: { en: /about, fr: /a-propos } }
+  base_path: ''
+  trailing_slash: preserve
+
+runtime:
+  locale: auto
+  missing_message: key
+  # time_zone: Europe/Paris   (not set by default)
+
+extraction:
+  translation_functions: [t, i18n.t, translate, $t]
+  namespace_functions: [useTranslations, getTranslations]
+  ignored_words: [OK, API, ID, URL, HTTP, HTTPS]
+  ignored_patterns: ['^v\d+', '^\d+(\.\d+)*$', '^[A-Z_]+$', '^https?://']
+  custom_regex_patterns: []
+  include_comments: false
+
+detection:
+  ignore_files_containing: []
+  ignore_paths_containing: []
+  ignore_filenames_matching: []
+
+ai:
+  provider: openai
+  model: gpt-5.6-luna
+  # api_key_env: MY_OPENAI_KEY   (default: OPENAI_API_KEY or OPENROUTER_API_KEY)
+  temperature: 0
+  batch_size: 50
+  verify: false
+  # verify_model: gpt-5.6-luna   (default: model)
+  values_only: false
 ```
 
-`defineConfig` is still supported for existing projects, but it is no longer
-required.
+## `source`
 
-## Full config reference
+The files scanned for translation keys and hardcoded text, as glob patterns
+relative to the project. JavaScript and TypeScript files are parsed, JSX and TSX
+included.
 
-```ts
-// /** @type {import('@ndnci/translify/config').TranslifyConfig} */
-export default {
-  // ── Source ─────────────────────────────────────────────────────────────
-  source: {
-    // Glob patterns for source files to scan
-    include: ['src/**/*.{ts,tsx,js,jsx}', 'app/**/*.{ts,tsx,js,jsx}'],
+| Field     | Type          | Default                                                                   | Description            |
+| --------- | ------------- | ------------------------------------------------------------------------- | ---------------------- |
+| `include` | list of globs | `src/**/*.{ts,tsx,js,jsx}`, `app/**/*.{ts,tsx,js,jsx}`                    | The files to scan      |
+| `exclude` | list of globs | tests, specs, stories, `node_modules`, `dist`, `build`, `.next`, `.turbo` | The files to leave out |
 
-    // Files to exclude
-    exclude: ['**/*.test.*', '**/*.spec.*', '**/node_modules/**', '**/dist/**'],
-  },
+## `translations`
 
-  // ── Translations ────────────────────────────────────────────────────────
-  translations: {
-    // BCP 47 tag of your reference language
-    default_language: 'en',
+The JSON catalogs.
 
-    // Glob patterns pointing to JSON translation files. Recursive globs support
-    // both `messages/en.json` and split files like `messages/en/auth.json`.
-    files: ['messages/**/*.json'],
+| Field              | Type          | Default                                                     | Description                                                    |
+| ------------------ | ------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
+| `default_language` | string        | `en`                                                        | BCP 47 tag of the reference language, the source of the others |
+| `files`            | list of globs | `messages/**/*.json`, `locales/**/*.json`, `i18n/**/*.json` | The catalogs; a pattern starting with `!` excludes files       |
+| `split`            | mapping       | see below                                                   | How keys are distributed between the files of a language       |
 
-    // Used by `translify split-translations` and by missing-key routing in split projects.
-    split: {
-      // Group by the first dot-key segment by default.
-      depth: 1,
+A language has either one file (`messages/en.json`) or one directory
+(`messages/en/auth.json`, `messages/en/common.json`). The language is the file
+name when it looks like a language tag (`en`, `pt-BR`, `zh_Hant`), otherwise the
+nearest directory that does. A directory named after the default language marks
+its parent as holding one directory per language, so that a group file with a
+short name, such as `messages/fr/faq.json`, belongs to `fr`. In both layouts a
+file holds full dot keys: the keys of `messages/en/auth.json` start with `auth.`
+only if its JSON does. `*` and `**` skip names starting with a dot unless the
+pattern names them.
 
-      // Strings are shorthand for `{ name: 'tools', match: ['tools'] }`.
-      // Object groups can match several substrings or regex patterns.
-      groups: [{ name: 'tools', match: ['tool'] }, 'auth'],
+### `translations.split`
 
-      // Custom group matching can inspect keys, values, or both.
-      group_match: 'keys',
+Used by [`split-translations`](/commands/split-translations), and by the
+commands that add keys (`add-missing`, `audit-fix`, `hardcoded-fix`) to decide
+which file of a split language receives a new key.
 
-      // Supported placeholders: `{language}` and `{group}`.
-      output_pattern: 'messages/{language}/{group}.json',
-    },
-  },
+| Field            | Type                     | Default | Description                                                                                                                |
+| ---------------- | ------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `depth`          | integer, 1 or more       | `1`     | Dot-key depth of the default grouping: 1 puts `auth.login.title` in `auth.json`                                            |
+| `groups`         | list                     | `[]`    | Custom groups, written to their own file; checked before the default grouping                                              |
+| `group_match`    | `keys`, `values`, `both` | `keys`  | What the matchers of custom groups look at: the dot keys, the default language's values, or both                           |
+| `output_pattern` | string                   | not set | A group file's path with `{language}` and `{group}`; by default, a directory named after the language next to each catalog |
 
-  // ── Localized URLs ─────────────────────────────────────────────────────
-  routing: {
-    locales: ['en', 'fr'],
+A group is a name (`tools`, short for `{ name: tools, match: [tools] }`) or a
+mapping with `name` (the file name, without `.json`) and `match`, a list of
+case-insensitive substrings or regular expressions.
 
-    // 'always': /en/about and /fr/a-propos
-    // 'as-needed': /about and /fr/a-propos
-    // 'never': /about and /a-propos
-    locale_prefix: 'as-needed',
+## `routing`
 
-    // Cookie first, then the HTTP Accept-Language header/browser preferences.
-    locale_detection: true,
-    locale_cookie: {
-      name: 'translify_locale',
-      max_age: 31536000,
-      same_site: 'lax',
-      secure: false,
-    },
+How the [application runtime](./runtime) maps locales to URLs. The command line
+does not use it.
 
-    // Dynamic parameters keep the same name in every locale.
-    pathnames: {
-      '/about': { en: '/about', fr: '/a-propos' },
-      '/blog/[slug]': {
-        en: '/blog/[slug]',
-        fr: '/actualites/[slug]',
-      },
-    },
-    base_path: '',
-    trailing_slash: 'preserve',
-  },
+| Field              | Type                           | Default     | Description                                                                 |
+| ------------------ | ------------------------------ | ----------- | --------------------------------------------------------------------------- |
+| `locales`          | list of tags                   | `[]`        | The locales the application serves; must include the default language       |
+| `locale_prefix`    | `always`, `as-needed`, `never` | `as-needed` | Whether URLs carry the locale: always, except for the default one, or never |
+| `locale_detection` | boolean                        | `true`      | Detect the locale from the cookie, then the `Accept-Language` header        |
+| `locale_cookie`    | mapping or `false`             | see below   | The cookie that remembers a chosen locale; `false` for none                 |
+| `pathnames`        | mapping                        | `{}`        | Internal paths mapped to one public path, or to one per locale              |
+| `base_path`        | string                         | `''`        | The application's base path, such as `/shop`                                |
+| `trailing_slash`   | `preserve`, `always`, `never`  | `preserve`  | Trailing slashes of the generated URLs                                      |
 
-  // ── Application runtime ────────────────────────────────────────────────
-  runtime: {
-    // Detect from the browser/request, or use a fixed initial locale.
-    locale: 'auto',
-    missing_message: 'key', // 'key', 'empty', or 'throw'
-    time_zone: 'Europe/Paris',
+`locale_cookie` fields: `name` (`translify_locale`), `max_age` in seconds
+(`31536000`, a year), `same_site` (`lax`, `strict` or `none`; `lax`) and
+`secure` (`false`).
 
-    // Browser-safe configs can import JSON catalogues and centralize them:
-    // messages: { en, fr },
-  },
-
-  // ── Extraction ──────────────────────────────────────────────────────────
-  extraction: {
-    // Function names/expressions to treat as translation calls
-    translation_functions: ['t', 'i18n.t', 'translate', '$t'],
-
-    // Namespace-hook functions. A variable bound to one of these calls with a
-    // static namespace prefixes every translation call made through it, e.g.
-    // `const t = useTranslations("CommonMessage")` then `t("save")` extracts
-    // the key `CommonMessage.save` instead of just `save`. Add your own
-    // custom wrapper hooks here too (e.g. `useFeatureI18n`) — Translify resolves
-    // the hook's own definition (relative imports and tsconfig path aliases)
-    // to figure out each returned function's real namespace, even when a
-    // single hook returns several functions bound to different namespaces.
-    namespace_functions: ['useTranslations', 'getTranslations'],
-
-    // Exact words to never flag as translation keys or hardcoded text
-    ignored_words: ['OK', 'API', 'ID'],
-
-    // Regex patterns — strings matching any of these are ignored
-    ignored_patterns: ['^v[0-9]+$'],
-
-    // Your own extra patterns
-    custom_regex_patterns: [],
-
-    // Include JSDoc comments in reports
-    include_comments: false,
-  },
-
-  // ── Detection ───────────────────────────────────────────────────────────
-  detection: {
-    // Ignore files whose content contains any of these
-    ignore_files_containing: ['@generated'],
-
-    // Ignore files whose path contains any of these
-    ignore_paths_containing: ['__mocks__'],
-
-    // Ignore files whose name matches any of these regex patterns
-    ignore_filenames_matching: ['\\.stories\\.'],
-  },
-
-  // ── AI Translation ──────────────────────────────────────────────────────
-  ai_translation: {
-    enabled: false,
-    provider: 'openai', // 'openai' or 'openrouter'
-    openai_api_key: process.env.OPENAI_API_KEY,
-    openrouter_api_key: process.env.OPENROUTER_API_KEY,
-    model: 'gpt-5.6-luna',
-    temperature: 0,
-    batch_size: 50,
-    verify: false,
-    verify_model: undefined,
-    values_only: false,
-  },
-};
+```yaml
+routing:
+  locales: [en, fr]
+  pathnames:
+    /about: { en: /about, fr: /a-propos }
+    /blog/[slug]: { en: /blog/[slug], fr: /actualites/[slug] }
 ```
 
-The example uses the recommended direct OpenAI model. For the lowest-cost
-OpenRouter starting point, switch the provider and use
-`deepseek/deepseek-v4-flash`. See [Choosing an AI model](./models).
+Dynamic segments keep the same name in every locale.
 
-## Environment variables
+## `runtime`
 
-| Variable             | Description                           |
-| -------------------- | ------------------------------------- |
-| `OPENAI_API_KEY`     | OpenAI API key for AI translation     |
-| `OPENROUTER_API_KEY` | OpenRouter API key for AI translation |
+Options of the application runtime, read by
+[`@ndnci/translify/server`](./runtime#node-and-serverless).
 
-Translify loads `.env`, `.env.local`, `.env.{NODE_ENV}`, and
-`.env.{NODE_ENV}.local` before evaluating `translify.config.*`, so
-`process.env.OPENAI_API_KEY` and `process.env.OPENROUTER_API_KEY` work from
-project env files. Variables already exported in your shell take priority over
-values from those files.
+| Field             | Type                    | Default | Description                                                              |
+| ----------------- | ----------------------- | ------- | ------------------------------------------------------------------------ |
+| `locale`          | string                  | `auto`  | The initial locale, or `auto` to detect it                               |
+| `missing_message` | `key`, `empty`, `throw` | `key`   | What a missing message renders as: its key, nothing, or an error         |
+| `time_zone`       | IANA time zone          | not set | A fixed time zone, so that the server and the browser render dates alike |
 
-## Upgrading existing configs
+## `extraction`
 
-When Translify adds new config keys, run:
+How translation calls are recognized in the source files.
 
-```bash
-translify config-upgrade
+| Field                   | Type            | Default                                   | Description                                                                                            |
+| ----------------------- | --------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `translation_functions` | list            | `t`, `i18n.t`, `translate`, `$t`          | Functions or member expressions whose first argument is a key                                          |
+| `namespace_functions`   | list            | `useTranslations`, `getTranslations`      | Functions whose first argument (or `namespace` property) prefixes the keys of the function they return |
+| `ignored_words`         | list            | `OK`, `API`, `ID`, `URL`, `HTTP`, `HTTPS` | Words never reported as hardcoded text                                                                 |
+| `ignored_patterns`      | list of regexes | versions, numbers, constants, URLs        | Strings matching one are never reported as hardcoded text                                              |
+| `custom_regex_patterns` | list of regexes | `[]`                                      | More patterns, added to `ignored_patterns`                                                             |
+| `include_comments`      | boolean         | `false`                                   | Include comments in the reports                                                                        |
+
+With `namespace_functions`, `const t = useTranslations('Home')` makes
+`t('title')` the key `Home.title`. Wrappers around these functions, such as a
+`useFeatureI18n` hook that returns several translators bound to different
+namespaces, are recognized without settings: Translify follows the hook's own
+definition through relative imports and `tsconfig` path aliases. Regular
+expressions follow JavaScript syntax, lookarounds included.
+
+## `detection`
+
+Files to leave out of hardcoded-text detection (`check-hardcoded`, `audit`,
+`hardcoded-fix`). Keys are still extracted from them.
+
+| Field                       | Type            | Default | Description                                                             |
+| --------------------------- | --------------- | ------- | ----------------------------------------------------------------------- |
+| `ignore_files_containing`   | list            | `[]`    | Files whose content contains one of these strings, such as `@generated` |
+| `ignore_paths_containing`   | list            | `[]`    | Files whose path contains one of these strings, such as `__mocks__`     |
+| `ignore_filenames_matching` | list of regexes | `[]`    | Files whose name matches one of these                                   |
+
+## `ai`
+
+The provider and model used by [`translate`](/commands/translate),
+[`review`](/commands/review) and the [studio](/commands/studio).
+
+| Field          | Type                   | Default        | Description                                                     |
+| -------------- | ---------------------- | -------------- | --------------------------------------------------------------- |
+| `provider`     | `openai`, `openrouter` | `openai`       | The provider                                                    |
+| `model`        | string                 | `gpt-5.6-luna` | The model: an OpenAI model, or any slug of openrouter.ai/models |
+| `api_key_env`  | string                 | see below      | The environment variable that holds the API key                 |
+| `temperature`  | number, 0 to 2         | `0`            | Sampling temperature: 0 gives the most consistent translations  |
+| `batch_size`   | integer, 1 to 500      | `50`           | Keys sent in one `translate` request                            |
+| `verify`       | boolean                | `false`        | Ask a second pass to check and correct each translated batch    |
+| `verify_model` | string                 | `model`        | The model of that second pass                                   |
+| `values_only`  | boolean                | `false`        | Send only the source values, without their keys                 |
+
+For the lowest cost with OpenRouter, start with `provider: openrouter` and
+`model: deepseek/deepseek-v4-flash`. See [Choosing an AI model](./models).
+
+### The API key
+
+The API key is never written in the configuration file: the file is meant to be
+committed. Translify reads it from the environment variable named by
+`ai.api_key_env`, by default `OPENAI_API_KEY` with OpenAI and
+`OPENROUTER_API_KEY` with OpenRouter. When the variable is not set in the
+environment, it is read from the project's `.env` files: `.env`, `.env.local`,
+then `.env.$NODE_ENV` and `.env.$NODE_ENV.local` when `NODE_ENV` is set, a later
+file overriding an earlier one. A variable set in the environment wins over the
+files.
+
+```sh
+# .env (keep it out of git)
+OPENROUTER_API_KEY=sk-or-...
 ```
 
-It adds missing defaults such as `ai_translation.openrouter_api_key`, `verify`,
-and `values_only` without overwriting existing values.
+`translate --dry-run` and every command but `translate`, `review` and the
+studio's AI actions work without a key.
 
-## Validation
+## Checking the file
 
-All config values are validated with Zod. Errors are reported with clear,
-human-readable messages pointing to the exact field that failed. Unknown keys
-are rejected too, so typos like `translation.files` instead of
-`translations.files` are caught early.
-
-Run validation directly with:
-
-```bash
+```sh
 translify check-config
 ```
 
-Example error:
+prints the main settings and whether the API key is set. A file that is not
+valid stops every command with an error pointing to the line and field:
 
-```
-✗ Invalid Translify configuration
-
-  • ai_translation.openai_api_key: openai_api_key is required when provider
-    is "openai" and ai_translation is enabled.
-    Set it via process.env.OPENAI_API_KEY or directly in your config.
+```text
+error: .translify/config.yml:4:3: unknown field `translation`, expected one of `source`, `translations`, `routing`, `runtime`, `extraction`, `detection`, `ai`
 ```
 
-## Runtime reuse
+## Reading the configuration in an application
 
-The application runtimes reuse `translations.default_language`, `routing`, and
-`runtime` from this same file. `createI18n(config)` is the shortest browser-safe
-setup; per-instance values override only matching config keys. Set
-`useConfig: false` for an intentionally standalone runtime. The Node/server
-entry discovers this file automatically. Do not import a config that reads
-private environment variables into a client bundle. See the
-[Application Runtime](./runtime) guide.
+The [application runtime](./runtime) does not read YAML in the browser. On the
+server, `@ndnci/translify/server` finds `.translify/config.yml` the same way the
+command does and applies the same defaults:
+
+```ts
+import { readConfig } from '@ndnci/translify/server';
+
+const { root, config } = readConfig(); // config.translations, config.routing, config.runtime
+```

@@ -1,51 +1,55 @@
 # `translify add-missing`
 
-> Formerly `translify sync` — the old name still works but is deprecated.
+Adds the keys used in the code to the catalogs that lack them.
 
-Add keys used in code but missing from your JSON translation files.
-
-## Usage
-
-```bash
-translify add-missing
+```sh
 translify add-missing --dry-run
+translify add-missing
 translify add-missing --empty
 ```
 
 ## What it does
 
-1. Extracts all translation keys from source code (namespace-aware — see
-   [`namespace_functions`](/guide/configuration) for `useTranslations`/
-   `getTranslations` support)
-2. Loads all translation files matching `translations.files`
-3. For each language file, adds keys that are missing
-4. By default, copies the value from the default language for non-default
-   locales
-5. Writes updated files to disk **surgically** — only the newly inserted keys
-   show up in the diff. Existing indentation, key order, and spacing are left
-   untouched (no more full-file reformats on large files)
+1. Extracts every key used in the source files, namespaces included (see
+   [`namespace_functions`](/guide/configuration#extraction)).
+2. Loads the catalogs of `translations.files`.
+3. Adds the keys each language lacks: with the default language's text, or empty
+   with `--empty` (the default language itself always gets empty values for keys
+   it lacks).
+4. Writes only the new keys: the indentation, key order and spacing of each file
+   stay as they were, so the diff shows the added lines alone.
 
-## Example output
+With one directory per language (`messages/fr/auth.json`,
+`messages/fr/home.json`), a new key goes to the file of its group, as
+[`translations.split`](/guide/configuration#translations-split) defines it:
+`auth.login.title` goes to `auth.json`, and a group without a file yet gets one.
 
+A key that would replace an object (`home` next to `home.title`) or go inside a
+text value (`home.title.short` when `home.title` is a text) is not added: it is
+reported as a conflict instead, and nothing is overwritten.
+
+```text
+✔ Added 12 keys across 2 files
+
+Results
+  en       messages/en.json  +8 added
+  fr       messages/fr.json  +12 added
+  de       messages/de.json  up to date
 ```
-✓ Added 12 keys across 3 files
 
-▸ Results
-  en       messages/en.json    +8 added
-  fr       messages/fr.json    +12 added
-  de       messages/de.json    up to date
-```
+`add-missing` only adds; it never removes. [`check-unused`](./check-unused)
+lists keys that may be stale, and `audit-fix --include unused` removes them.
 
 ## Options
 
-| Option         | Description                                           |
-| -------------- | ----------------------------------------------------- |
-| `--empty`      | Add missing keys with empty values instead of copying |
-| `--dry-run`    | Preview what would change without writing             |
-| `-c, --config` | Path to config file                                   |
+| Option      | Description                                                                     |
+| ----------- | ------------------------------------------------------------------------------- |
+| `--empty`   | Add the keys with empty values instead of copies of the default language's text |
+| `--dry-run` | Show what would change without writing anything                                 |
 
-## Safe to run repeatedly
+And the [global options](./#global-options).
 
-`add-missing` only ever adds keys — it never removes them. You can run it any
-time without fear of losing existing translations. Use `translify check-unused`
-to review keys that may be safe to remove.
+## Exit codes
+
+- `0`: the keys were added, or would be with `--dry-run`;
+- `2`: the configuration or a catalog could not be read.

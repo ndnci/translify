@@ -1,6 +1,6 @@
 # `translify optimize`
 
-Optimize and format all translation files.
+Sorts the keys of the catalogs and counts their empty values.
 
 ## Usage
 
@@ -12,31 +12,37 @@ translify optimize --no-sort
 
 ## What it does
 
-- **Sorts keys alphabetically** at every nesting level (enables clean diffs)
-- **Reports empty-value entries** (keys present but with empty strings)
-- **Formats JSON** with consistent 2-space indentation and a trailing newline
+- **Sorts keys** at every nesting level, in the order JavaScript sorts strings,
+  for stable diffs;
+- **counts empty values** (keys present with an empty string);
+- keeps each file's indentation and line endings.
 
 ## Example output
 
-```
-✓ Optimized 3 files
+```text
+✔ Sorted 2 files of 3
 
-▸ Optimize results
-  en       messages/en.json    187 keys    3 empty
-  fr       messages/fr.json    187 keys    0 empty
-  de       messages/de.json    187 keys    12 empty ⚠
+Optimize results
+  de       messages/de.json  187 keys  12 empty
+  en       messages/en.json  187 keys
+  fr       messages/fr.json  187 keys
 ```
 
 ## Options
 
-| Option         | Description                               |
-| -------------- | ----------------------------------------- |
-| `--no-sort`    | Skip alphabetical key sorting             |
-| `--dry-run`    | Preview what would change without writing |
-| `-c, --config` | Path to config file                       |
+| Option      | Description                                       |
+| ----------- | ------------------------------------------------- |
+| `--no-sort` | Do not sort the keys; only count the empty values |
+| `--dry-run` | Show what would change without writing anything   |
+
+And the [global options](./#global-options).
 
 ## Tip: run optimize in CI
 
-Adding `translify optimize --dry-run` to CI ensures translation files are always
-consistently formatted, catching any manual edits that don't match the expected
-format.
+`translify optimize --dry-run` reports the files that are not sorted without
+changing them.
+
+## Exit codes
+
+- `0`: the changes were written, or shown with `--dry-run`;
+- `2`: the command could not run (configuration, options, unreadable file).

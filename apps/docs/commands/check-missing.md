@@ -1,7 +1,5 @@
 # `translify check-missing`
 
-> Formerly `translify missing` — the old name still works but is deprecated.
-
 Detect translation keys that are used in source code but missing from one or
 more translation files.
 
@@ -14,29 +12,38 @@ translify check-missing --output report.json
 
 ## Example output
 
-```
-⚠ Found 3 missing keys
-
-▸ Missing keys
+```text
+✖ Found 3 missing keys
 
   [fr] messages/fr.json
-    ✗ home.hero.subtitle    src/app/page.tsx:14
-    ✗ profile.edit.title    src/app/profile/page.tsx:8
+    ✖ home.hero.subtitle  src/app/page.tsx:14
+    ✖ profile.edit.title  src/app/profile/page.tsx:8
 
   [de] messages/de.json
-    ✗ home.hero.subtitle    src/app/page.tsx:14
+    ✖ home.hero.subtitle  src/app/page.tsx:14
+
+ℹ Run `translify add-missing` to add the missing keys.
 ```
+
+Keys are found with `extraction.translation_functions` and
+`extraction.namespace_functions` (see
+[Configuration](/guide/configuration#extraction)). With one directory per
+language, every file of a language counts: `messages/fr/auth.json` and
+`messages/fr/home.json` are one catalog.
 
 ## Options
 
-| Option            | Description                                        |
-| ----------------- | -------------------------------------------------- |
-| `--output <file>` | Write the report to a file (`.json` or plain text) |
+| Option            | Description                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `--output <FILE>` | Also write the findings to FILE: JSON when it ends in `.json`, plain text otherwise |
+
+And the [global options](./#global-options).
 
 ## Exit code
 
-- `0` — no missing keys
-- `1` — missing keys found
+- `0`: no missing keys
+- `1`: missing keys found
+- `2`: the command could not run (configuration, options, unreadable file)
 
 ## Tip
 

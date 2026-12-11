@@ -7,8 +7,9 @@ the project, run tests, and submit a pull request.
 
 ## Prerequisites
 
-- Node.js **22+**
-- pnpm **10+**
+- Rust **1.98+** ([rustup](https://rustup.rs)), for the `translify` command
+- Node.js **22+** and pnpm **10+**, for the runtime library, the documentation
+  and the repository's checks
 - Git
 
 ---
@@ -20,13 +21,13 @@ the project, run tests, and submit a pull request.
 git clone https://github.com/<your-username>/translify.git
 cd translify
 
-# 2. Install dependencies
+# 2. Install dependencies (also installs the commit-msg hook)
 pnpm install
 
-# 3. Build all packages
+# 3. Build and test
+cargo build
+cargo test --workspace
 pnpm build
-
-# 4. Run tests
 pnpm test
 ```
 
@@ -36,61 +37,59 @@ pnpm test
 
 ```
 translify/
+├── crates/
+│   ├── translify-config/ # .translify/config.yml, .env, the JSON Schema, migration from 1.x
+│   ├── translify-core/   # Scanning, key extraction (oxc), catalogs, checks and fixes
+│   ├── translify-ai/     # OpenAI and OpenRouter: translate and review
+│   └── translify-cli/    # The translify command and the studio
 ├── packages/
-│   ├── shared/     # Shared types, utilities, constants
-│   ├── config/     # Config loading & Zod validation
-│   ├── core/       # Scanner, parser, extractor, detection, sync
-│   ├── ai/         # OpenAI integration
-│   └── cli/        # CLI commands (Commander.js)
+│   ├── runtime/          # The application runtime's source (internal)
+│   └── cli/              # @ndnci/translify: the runtime library and the binary's launcher
 ├── apps/
-│   ├── docs/       # VitePress documentation
-│   └── demo-nextjs/# Demo Next.js application
-└── docs/           # Architecture & development guides
+│   ├── docs/             # VitePress documentation and the browser translator
+│   └── demo-nextjs/      # Demo Next.js application
+├── scripts/              # install.sh, install.ps1, uninstall.sh
+└── packaging/            # Release archives and npm platform packages
 ```
 
 ---
 
 ## Development Workflow
 
-### Run a specific package in dev mode
+Run the command from the repository on a project:
 
 ```bash
-# From the monorepo root
-pnpm --filter @ndnci/translify-core dev
-
-# Or from the package directory
-cd packages/core
-pnpm dev
+cargo run -p translify-cli -- --cwd ../my-app audit
 ```
 
-### Run tests for a specific package
+Test one crate or one package:
 
 ```bash
-pnpm --filter @ndnci/translify-core test
+cargo test -p translify-core
+pnpm --filter @ndnci/translify test
 ```
 
-### Run the CLI locally
-
-```bash
-cd packages/cli
-pnpm dev
-# Then test it:
-node dist/index.js --help
-```
+The JSON Schema published with the documentation
+(`apps/docs/public/schema/config.json`) is checked by a test; after a change to
+the configuration model, regenerate it with
+`UPDATE_SCHEMA=1 cargo test -p translify-config`.
 
 ---
 
 ## Code Standards
 
+- **Rust** — `cargo fmt`, and
+  `cargo clippy --workspace --all-targets -- -D warnings` without warnings. The
+  minimum supported Rust version is 1.98.
 - **TypeScript strict mode** — all code must type-check with zero errors.
 - **ESLint** — run `pnpm lint` to check. Fix all warnings.
 - **Prettier** — run `pnpm format` before committing.
-- **Vitest** — write tests for all new functionality.
+- **Tests** — write tests for all new functionality (`cargo test`, Vitest).
 - **Conventional Commits** — commit messages must follow the format:
   ```
-  feat(core): add Vue SFC parser
+  feat(core): extract keys from Vue templates
   fix(cli): correct missing key display format
-  docs(config): add ai_translation examples
+  docs(config): add ai examples
   ```
   Checked by the `commit-msg` hook and, on the pull request title, by the **PR
   title** check.
@@ -105,7 +104,10 @@ node dist/index.js --help
 
 1. Create a branch: `git checkout -b feat/my-feature`
 2. Make your changes, add tests
-3. Run `pnpm lint && pnpm typecheck && pnpm test`
+3. Run the checks: `cargo fmt --all --check`,
+   `cargo clippy --workspace --all-targets -- -D warnings`,
+   `cargo test --workspace`, `pnpm lint && pnpm typecheck && pnpm test`,
+   `pnpm format:check` and `pnpm spellcheck`
 4. Commit using Conventional Commits
 5. Push and open a PR against `main`
 
@@ -113,61 +115,38 @@ node dist/index.js --help
 the **CI ok** check and is squash-merged by the maintainer. The PR title becomes
 the commit message, so write it as a Conventional Commit too.
 
-### Changeset (for library changes)
-
-If your change affects a published package, add a changeset:
-
-```bash
-pnpm changeset
-```
-
-Follow the prompts. This generates a changelog entry that will be included in
-the next release.
+Describe user-facing changes in `CHANGELOG.md`, under the version being
+prepared.
 
 ---
 
 ## Releasing
 
-Only `@ndnci/translify` (the CLI) is published to npm — the other packages
-(`shared`, `config`, `core`, `ai`) are internal (`"private": true"`) and are
-only versioned for internal dependency tracking.
-
-### Automated (CI)
-
-Pushing a tag matching `v*` triggers
-[`.github/workflows/publish.yml`](.github/workflows/publish.yml), which builds,
-tests, and runs `pnpm changeset publish`. Authentication uses **npm Trusted
-Publishing (OIDC)** — no `NPM_TOKEN` secret is required. This must be configured
-once per package on npmjs.com:
-
-1. Go to the
-   [`@ndnci/translify` package settings](https://www.npmjs.com/package/@ndnci/translify/access)
-   → **Trusted Publisher**.
-2. Select **GitHub Actions** and set:
-   - Organization/repository: `ndnci/translify`
-   - Workflow filename: `publish.yml` (just the filename, not the full path)
-3. Save. The workflow's `permissions: id-token: write` handles the rest.
-
-### Manual (local)
-
-For a one-off publish without going through CI, use the `Makefile` (requires
-`npm login`/`pnpm login` with an account that has publish rights — Trusted
-Publishing only applies to the GitHub Actions workflow, not local publishes):
+The version lives in `Cargo.toml` (`workspace.package`) and
+`packages/cli/package.json`, always the same. A release is a tag:
 
 ```bash
-make npm-publish          # stable release (tag: latest)
-make npm-publish-alpha    # pre-release (tag: alpha)
-make npm-publish-beta     # pre-release (tag: beta)
-make npm-publish-rc       # release candidate (tag: rc)
+git tag v2.0.0 && git push origin v2.0.0
 ```
 
-## Adding a New Parser
+The tag starts [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-See [docs/HOW_TO_ADD_PARSER.md](./docs/HOW_TO_ADD_PARSER.md).
+1. it checks that the tag matches both versions and that `CHANGELOG.md` has a
+   `## X.Y.Z` section, which becomes the release notes;
+2. builds the binary for Linux (x64, arm64, static musl), macOS (x64, arm64) and
+   Windows (x64);
+3. publishes a GitHub release with the archives, `SHA256SUMS`, the installers
+   and build provenance attestations;
+4. publishes the npm platform packages (`@ndnci/translify-linux-x64`, …), then
+   `@ndnci/translify`, with provenance. A version with a pre-release suffix
+   (`2.1.0-rc.1`) is a GitHub pre-release and goes to the `next` npm tag.
 
-## Adding a New AI Provider
+[`.github/workflows/container.yml`](.github/workflows/container.yml) publishes
+the Docker image `ghcr.io/ndnci/translify` for the tag, and `edge` for `main`.
 
-See [docs/HOW_TO_ADD_AI_PROVIDER.md](./docs/HOW_TO_ADD_AI_PROVIDER.md).
+npm publishing uses **trusted publishing (OIDC)**, configured once per package
+on npmjs.com (GitHub Actions, repository `ndnci/translify`, workflow
+`release.yml`); an `NPM_TOKEN` secret serves as a fallback until it is.
 
 ---
 

@@ -1,7 +1,7 @@
 {
   "name": "@ndnci/translify",
-  "version": "1.1.0",
-  "description": "Complete client and server i18n runtime, framework adapters, studio, and CLI",
+  "version": "2.0.0",
+  "description": "Translation runtime for React, Next.js, Vue, Svelte, Angular and Solid, and the translify command: check, fix, translate and review catalogs",
   "keywords": [
     "i18n",
     "cli",
@@ -9,6 +9,7 @@
     "internationalisation",
     "internationalization",
     "localization",
+    "ai-translation",
     "next-intl",
     "i18next",
     "react",
@@ -27,18 +28,9 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "translify": "./dist/index.js"
+    "translify": "./bin/translify.js"
   },
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    },
-    "./config": {
-      "types": "./dist/config-entry.d.ts",
-      "import": "./dist/config-entry.js",
-      "require": "./dist/config-entry.cjs"
-    },
     "./locales": {
       "types": "./dist/locales-entry.d.ts",
       "import": "./dist/locales-entry.js",
@@ -90,45 +82,31 @@
       "require": "./dist/solid-entry.cjs"
     }
   },
-  "sideEffects": [
-    "./dist/index.js"
-  ],
+  "sideEffects": false,
   "files": [
-    "dist"
+    "bin",
+    "dist",
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "rimraf dist && tsup",
     "dev": "tsup --watch",
     "lint": "eslint src --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "clean": "rimraf dist",
-    "prepack": "cp ../../README.md ./README.md",
-    "postpack": "rm -f ./README.md"
+    "prepack": "cp ../../README.md ../../CHANGELOG.md .",
+    "postpack": "rm -f README.md CHANGELOG.md"
   },
   "dependencies": {
-    "@babel/parser": "^7.26.2",
-    "@babel/traverse": "^7.26.4",
-    "@babel/types": "^7.26.3",
-    "@openrouter/sdk": "^0.13.24",
-    "chalk": "^5.4.1",
-    "commander": "^13.1.0",
-    "fast-glob": "^3.3.2",
     "intl-messageformat": "^10.7.18",
-    "jiti": "^1.21.6",
-    "jsonc-parser": "^3.3.1",
-    "openai": "^6.45.0",
-    "ora": "^8.1.1",
-    "zod": "^3.24.1"
+    "tinyglobby": "^0.2.17",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@angular/core": "^20.3.27",
-    "@ndnci/translify-ai": "workspace:*",
-    "@ndnci/translify-config": "workspace:*",
-    "@ndnci/translify-core": "workspace:*",
     "@ndnci/translify-runtime": "workspace:*",
-    "@ndnci/translify-shared": "workspace:*",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.3",
     "react": "^19.0.0",

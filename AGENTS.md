@@ -4,13 +4,21 @@ Instructions for AI coding agents working in this repository.
 
 - At the end of each task, check whether the documentation needs updating so
   that it stays current.
+- Run the checks that match your change before opening a pull request:
+  `cargo fmt --all --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace`, `pnpm typecheck`, `pnpm lint`, `pnpm test`,
+  `pnpm format:check`, `pnpm spellcheck` and `pnpm docs:build`. After a change
+  to the configuration model, regenerate the published schema with
+  `UPDATE_SCHEMA=1 cargo test -p translify-config`.
 - Keep `CHANGELOG.md` up to date.
-- Update the CLI version in `package.json` to the most appropriate one in the
-  same pull request. Check the latest published version first on
-  https://www.npmjs.com/package/@ndnci/translify so that an unpublished version
-  is not incremented during development: if npm has 0.5.0 and the code already
-  says 0.6.0, that version is not published yet and can stay, unless the new
-  changes call for a major bump.
+- The version lives in `Cargo.toml` (`workspace.package`) and
+  `packages/cli/package.json`, always the same. Update it to the most
+  appropriate one in the same pull request. Check the latest published version
+  first on https://www.npmjs.com/package/@ndnci/translify so that an unpublished
+  version is not incremented during development: if npm has 0.5.0 and the code
+  already says 0.6.0, that version is not published yet and can stay, unless the
+  new changes call for a major bump.
 - If possible, do not modify staged changes or run `git stash`.
 - Each commit has a single author, the maintainer's Git identity: never add
   `Co-authored-by` or any trailer attributing work to an agent or tool.

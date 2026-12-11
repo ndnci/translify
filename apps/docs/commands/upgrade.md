@@ -1,49 +1,41 @@
 # `translify upgrade`
 
-Update the globally installed Translify CLI to the latest version.
+Installs the latest release, or a given version, the way Translify was
+installed.
 
-## Usage
-
-```bash
-translify upgrade
-```
-
-```bash
-translify upgrade --to 0.2.0
+```sh
+translify upgrade          # the latest release
+translify upgrade 2.0.1    # a given version
 ```
 
 ## How it works
 
-1. Detects which package manager (`npm`, `pnpm`, or `yarn`) was used to install
-   the CLI globally, based on its own install path.
-2. Reads the currently installed version and infers the release channel
-   (`latest`, `alpha`, `beta`, or `rc`) from it — a version like `0.2.0-beta.1`
-   stays on the `beta` channel.
-3. Queries the npm registry for the latest version on that channel (or uses
-   `--to` if provided).
-4. Re-runs the equivalent global install command (e.g.
-   `npm install -g @ndnci/translify@latest`) to update the package in place.
+`upgrade` looks at where its own binary is:
 
-If the installed version already matches the target version, `translify upgrade`
-reports that you're up to date and exits without reinstalling.
+- **Installed by `install.sh`** (it finds the installer's manifest under the
+  prefix, such as `~/.local/lib/translify/install-manifest.txt`): it downloads
+  the release's `install.sh` and runs it for the same prefix. The installer
+  checks the archive against the release's `SHA256SUMS`, replaces the files, and
+  removes those the new version no longer ships.
+- **Installed by `install.ps1`** (Windows): it runs the release's `install.ps1`
+  for the same folder.
+- **Installed with npm**: npm owns the files, so `upgrade` prints the command to
+  run, `npm install --global @ndnci/translify@latest` for a global installation
+  or `npm install --save-dev @ndnci/translify@latest` in a project.
+- **Anything else** (`cargo install`, a binary copied by hand): it changes
+  nothing and says how to install a release.
+
+In a Docker image, pull a newer tag instead.
 
 ## Options
 
-| Option           | Description                                                              |
-| ---------------- | ------------------------------------------------------------------------ |
-| `--to <version>` | Install a specific version instead of the latest on your current channel |
+| Argument    | Description                                                     |
+| ----------- | --------------------------------------------------------------- |
+| `[VERSION]` | The version to install, such as `2.0.1`; defaults to the latest |
 
-## Example output
+And the [global options](./#global-options).
 
-```
-info  Upgrading @ndnci/translify: 0.0.4 → 0.0.5 (via npm)
+## Exit codes
 
-added 1 package in 2s
-
-✓ Translify upgraded to 0.0.5.
-```
-
-## Exit code
-
-- `0` — already up to date, or upgrade succeeded
-- `1` — the registry couldn't be reached, or the global install command failed
+- `0`: upgraded, or the npm command was printed;
+- `2`: the installer could not be downloaded or failed.

@@ -4,7 +4,7 @@ import { withBase } from 'vitepress';
 import {
   translateTextWithOpenRouter,
   type BrowserTranslationUsage,
-} from '@ndnci/translify-ai/browser';
+} from '../../lib/openrouter-browser';
 import { getLanguageOptions } from '@ndnci/translify/locales';
 
 const DATABASE_NAME = 'translify-playground';

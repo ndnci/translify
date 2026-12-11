@@ -1,30 +1,31 @@
 # OpenAI Provider
 
-Translify uses the official `openai` npm package to translate your i18n keys.
+`translify translate` and `translify review` call the OpenAI Chat Completions
+API directly.
 
 ## Setup
 
-```ts
-// translify.config.ts
-export default {
-  ai_translation: {
-    enabled: true,
-    provider: 'openai',
-    openai_api_key: process.env.OPENAI_API_KEY,
-    model: 'gpt-5.6-luna', // recommended for cost-sensitive workloads
-    temperature: 0, // deterministic (best for translations)
-    batch_size: 50, // keys per API call
-    verify: false,
-    values_only: false,
-  },
-};
+```yaml
+# .translify/config.yml
+ai:
+  provider: openai
+  model: gpt-5.6-luna # recommended for cost-sensitive workloads
+  temperature: 0 # deterministic, best for translations
+  batch_size: 50 # keys per request
+  verify: false
+  values_only: false
 ```
 
-Set your API key:
+The API key is never written in the configuration. Set it in the environment, or
+in a `.env` file of the project:
 
 ```bash
 export OPENAI_API_KEY=sk-...
 ```
+
+`ai.api_key_env` names another variable to read instead. See
+[the API key](/guide/configuration#the-api-key) for the order in which the
+places are read.
 
 ## Models
 
@@ -41,7 +42,9 @@ representative translation sample before choosing a production default.
 
 ## Interpolation variables
 
-The provider automatically preserves interpolation variables:
+The prompt tells the model to keep interpolation variables exactly as they are;
+[`translify review`](/commands/review) reports a translation whose placeholders
+differ from the source's.
 
 ```json
 { "greeting": "Hello, {name}!" }

@@ -45,6 +45,6 @@ same origin. A malicious browser extension, an XSS issue, or a compromised site
 dependency could read it. Use a separate restricted key with a small spending
 limit, never a primary unrestricted key.
 
-The hosted page cannot read or update files on your computer. Project catalogue
+The hosted page cannot read or update files on your computer. Project catalog
 editing therefore remains available only through the local
 [`translify studio`](./commands/studio) server.

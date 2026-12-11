@@ -4,8 +4,9 @@ Thanks for helping improve Translify.
 
 ## Prerequisites
 
-- Node.js 22+
-- pnpm 10+
+- Rust 1.98 or later ([rustup](https://rustup.rs))
+- Node.js 22+ and pnpm 10+, for the runtime library, the documentation and the
+  repository's checks
 - Git
 
 ## Setup
@@ -14,55 +15,39 @@ Thanks for helping improve Translify.
 git clone https://github.com/<your-username>/translify.git
 cd translify
 pnpm install
-pnpm build
-pnpm test
+cargo build
 ```
 
-## Development
-
-Run a package in watch mode:
+Run the command from the repository on a project:
 
 ```bash
-pnpm --filter @ndnci/translify-core dev
-```
-
-Run tests for one package:
-
-```bash
-pnpm --filter @ndnci/translify-core test
-```
-
-Run the CLI locally:
-
-```bash
-cd packages/cli
-pnpm dev
-node dist/index.js --help
+cargo run -p translify-cli -- --cwd ../my-app audit
 ```
 
 ## Checks
 
-Before opening a PR, run:
+Before opening a pull request, run the checks that match the change:
 
 ```bash
-pnpm lint
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+pnpm build
 pnpm typecheck
+pnpm lint
 pnpm test
+pnpm format:check
+pnpm spellcheck
 ```
 
 ## Pull Requests
 
 1. Create a branch, for example `feat/my-feature`
 2. Make the change and add focused tests
-3. Update docs when behavior or config changes
-4. Use a Conventional Commit message
-5. Open a PR against `main`
-
-If your change affects the published CLI package, add a changeset:
-
-```bash
-pnpm changeset
-```
+3. Update the documentation and `CHANGELOG.md` when behavior or configuration
+   changes
+4. Use a Conventional Commit message and pull request title
+5. Open a pull request against `main`
 
 The full contributing guide lives in the repository at
 [`CONTRIBUTING.md`](https://github.com/ndnci/translify/blob/main/CONTRIBUTING.md).

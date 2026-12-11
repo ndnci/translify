@@ -8,6 +8,15 @@ import globals from 'globals';
 export default [
   js.configs.recommended,
   prettierConfig,
+  // Plain Node.js scripts: the npm launcher and the repository's scripts.
+  {
+    files: ['**/*.{js,mjs,cjs}'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
   {
     files: ['**/*.{ts,tsx}'],
     languageOptions: {

@@ -37,6 +37,8 @@ allow = [
     "0BSD",
     "CC0-1.0",
     "Unicode-3.0",
+    # The data of webpki-roots: the root certificates the binary trusts for HTTPS.
+    "CDLA-Permissive-2.0",
 ]
 
 [licenses.private]

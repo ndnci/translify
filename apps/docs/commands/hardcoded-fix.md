@@ -1,7 +1,7 @@
 # `translify hardcoded-fix`
 
-Replace detected hardcoded text with i18n calls and add default-language
-translations.
+Replaces hardcoded text with translation calls and adds the keys to the
+catalogs.
 
 ## Usage
 
@@ -29,9 +29,19 @@ translation function, or `--function` when provided.
 
 ## Options
 
-| Option              | Description                                  |
-| ------------------- | -------------------------------------------- |
-| `--function <name>` | Function to call when no translator is found |
-| `--context <name>`  | Force the generated translation context      |
-| `--empty`           | Add empty strings for non-default languages  |
-| `--dry-run`         | Preview changes without writing files        |
+The source files are edited in place, only where the text was; files left out by
+the [`detection`](/guide/configuration#detection) settings are not touched.
+
+| Option              | Description                                                                                                            |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `--function <NAME>` | The function to call in files without a translator variable (default: the first of `extraction.translation_functions`) |
+| `--context <NAME>`  | The context (first key segment) of every new key, instead of the file's                                                |
+| `--empty`           | Add empty values to the other languages instead of the text itself                                                     |
+| `--dry-run`         | Show what would change without writing anything                                                                        |
+
+And the [global options](./#global-options).
+
+## Exit codes
+
+- `0`: the changes were written, or shown with `--dry-run`;
+- `2`: the command could not run (configuration, options, unreadable file).

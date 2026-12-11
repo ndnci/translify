@@ -1,4 +1,4 @@
-//! The `translify` command. The library part is shared with the desktop application.
+//! The `translify` command. The library part holds the commands, for `main.rs` and the tests.
 
 pub mod checks;
 pub mod fixes;
@@ -9,3 +9,4 @@ pub mod review;
 pub mod setup;
 pub mod studio;
 pub mod translate;
+pub mod upgrade;

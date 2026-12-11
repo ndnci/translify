@@ -23,10 +23,12 @@ Interslavic
 Laravel
 latlng
 Lezghian
+LOCALAPPDATA
 lookarounds
 Mand
 messageformat
 msvc
+NASM
 ndnci
 ngrams
 Nkoo
@@ -36,6 +38,7 @@ peekable
 quasis
 Rohg
 rposition
+rustls
 Samr
 schemars
 Segoe
@@ -47,6 +50,7 @@ stopwords
 subsec
 Subtag
 Subtags
+Swatinem
 Symfony
 Syrc
 tabler
@@ -54,7 +58,9 @@ Talysh
 Thaa
 thiserror
 translify
+tzip
 unflatten
 Unflattens
 ureq
 vnode
+webpki

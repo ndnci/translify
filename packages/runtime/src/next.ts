@@ -18,7 +18,7 @@ export function createNextI18n<const Locale extends string>(
     | readonly Locale[]
     | undefined;
   if (!locales || locales.length === 0) {
-    throw new Error('Add routing.locales to translify.config or pass locales to createNextI18n.');
+    throw new Error('Add routing.locales to the configuration or pass locales to createNextI18n.');
   }
   const matchedDefaultLocale = matchSupportedLocale(
     locales,
@@ -26,7 +26,7 @@ export function createNextI18n<const Locale extends string>(
   );
   if (!matchedDefaultLocale) {
     throw new Error(
-      `translify.config default language "${options.config.translations.default_language}" is not included in locales.`,
+      `The default language "${options.config.translations.default_language}" is not included in locales.`,
     );
   }
   const defaultLocale = matchedDefaultLocale as Locale;

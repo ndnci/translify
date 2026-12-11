@@ -7,7 +7,7 @@ Run a full i18n health audit — every check in one pass.
 ```bash
 translify audit
 translify audit --verbose
-translify audit --config ./config/translify.config.ts
+translify audit --cwd apps/web
 translify audit --output report.json
 ```
 
@@ -24,15 +24,15 @@ translify audit --output report.json
 
 ## Example output
 
-```
-▸ Translify Audit 2024-01-15T10:30:00.000Z
+```text
+Translify audit 2026-01-15T10:30:00.000Z
 
-▸ Overview
-  Source files         42
-  Translation files    3
-  Unique keys used     187
+Overview
+  Source files       42
+  Catalogs           3
+  Keys used          187
 
-▸ Checks
+Checks
   Check                   Issues
   ──────────────────────  ──────
   Missing keys            0
@@ -42,37 +42,40 @@ translify audit --output report.json
   Locale inconsistencies  2
   Hardcoded text          3
 
-▸ Unused keys
+Unused keys
   ⚠ [en] old.navbar.home
   ⚠ [en] deprecated.footer.link
   …
 
-⚠ Audit found 17 issues. Review the output above.
+✖ Audit found 17 issues
 ```
 
-## Exit code
+## Exit codes
 
-- `0` — all checks passed
-- `1` — one or more issues found
+- `0`: every check passed;
+- `1`: one or more issues found;
+- `2`: the command could not run (configuration, options, unreadable file).
 
-This makes it safe to use in CI pipelines:
+This makes it ready for CI:
 
 ```yaml
-- run: npx @ndnci/translify@latest audit
+- run:
+    docker run --rm -v "$PWD:/work" ghcr.io/ndnci/translify audit --output
+    audit.json
 ```
 
 ## Options
 
-| Option            | Description                                             |
-| ----------------- | ------------------------------------------------------- |
-| `-c, --config`    | Path to config file                                     |
-| `--cwd`           | Working directory                                       |
-| `--verbose`       | Show all details                                        |
-| `--output <file>` | Write the full report to a file (`.json` or plain text) |
+| Option            | Description                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `--output <FILE>` | Also write the findings to FILE: JSON when it ends in `.json`, plain text otherwise |
+
+And the [global options](./#global-options); `--verbose` lists every finding
+instead of the first ones.
 
 ## Notes
 
 For split translation projects, all files for the same language are treated as
-one logical catalogue. For example, `messages/en/auth.json` and
+one logical catalog. For example, `messages/en/auth.json` and
 `messages/en/tools.json` are checked together before Translify reports a key as
 missing from `en`.

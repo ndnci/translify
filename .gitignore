@@ -58,5 +58,6 @@ cache
 
 # Copied at publish time (see packages/cli/package.json prepack/postpack)
 packages/cli/README.md
+packages/cli/CHANGELOG.md
 # Rust
 /target

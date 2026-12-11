@@ -34,14 +34,17 @@ translify check-consistency --output report.json
 
 ## Options
 
-| Option            | Description                                        |
-| ----------------- | -------------------------------------------------- |
-| `--output <file>` | Write the report to a file (`.json` or plain text) |
+| Option            | Description                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `--output <FILE>` | Also write the findings to FILE: JSON when it ends in `.json`, plain text otherwise |
+
+And the [global options](./#global-options).
 
 ## Exit code
 
-- `0` — every key is consistently present across all locales
-- `1` — one or more keys are inconsistent
+- `0`: every key is in every language
+- `1`: keys missing from some languages
+- `2`: the command could not run (configuration, options, unreadable file)
 
 ## Tip
 

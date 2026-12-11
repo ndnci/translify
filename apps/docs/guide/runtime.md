@@ -2,10 +2,10 @@
 
 # Application Runtime
 
-Translify can be the translation runtime used by your application as well as the
-CLI that maintains its catalogues. The same package supports Vanilla JavaScript,
-React, Next.js, Vue, Svelte, Angular, and Solid without loading CLI code into
-the browser.
+Besides the `translify` command that maintains the catalogs, the npm package
+`@ndnci/translify` is a translation runtime for the application itself. It
+supports Vanilla JavaScript, React, Next.js, Vue, Svelte, Angular and Solid, and
+contains no command-line code: the command is a separate native binary.
 
 ```bash
 npm install @ndnci/translify
@@ -21,15 +21,18 @@ imports in TypeScript.
 Vanilla is the framework-independent foundation; it does not require React or a
 server.
 
-Put browser catalogues and runtime defaults in the existing config:
+A browser bundle cannot read `.translify/config.yml`, so it gets its settings
+and catalogs from the code. The settings use the same names as the
+[configuration file](./configuration):
 
 ```ts
-// translify.config.ts
-import en from './messages/en.json';
-import fr from './messages/fr.json';
+// src/i18n.ts
+import { createI18n } from '@ndnci/translify/vanilla';
+import en from '../messages/en.json';
+import fr from '../messages/fr.json';
 
-export default {
-  translations: { default_language: 'en', files: ['messages/**/*.json'] },
+export const config = {
+  translations: { default_language: 'en' },
   routing: { locales: ['en', 'fr'] },
   runtime: {
     locale: 'auto',
@@ -37,15 +40,12 @@ export default {
     time_zone: 'Europe/Paris',
   },
 } as const;
-```
-
-Application setup is then two imports and one call:
-
-```ts
-import { createI18n } from '@ndnci/translify/vanilla';
-import config from '../translify.config';
 
 export const i18n = createI18n(config);
+```
+
+```ts
+import { i18n } from './i18n';
 
 document.querySelector('#title').textContent = i18n.t('home.title', {
   name: 'Ada',
@@ -60,10 +60,10 @@ i18n.setLocale('fr');
 ```
 
 Use `textContent`, not `innerHTML`, for ordinary translated strings. Translify
-preserves literal tags as text and does not treat catalogue content as trusted
+preserves literal tags as text and does not treat catalog content as trusted
 HTML.
 
-Central config is the default. Local values override only the matching keys:
+Values passed next to the config override only the matching keys:
 
 ```ts
 createI18n({ config, locale: 'fr' }); // Everything else still comes from config.
@@ -71,22 +71,37 @@ createI18n({ config, locale: 'fr' }); // Everything else still comes from config
 
 Set `useConfig: false` to create an intentionally standalone instance; in that
 case pass `messages`, `defaultLocale`, and optionally `locale` locally.
-`createI18nFromConfig` remains as a compatibility alias. A browser bundle must
-import its config explicitly because it cannot safely discover project files at
-runtime. Never import server API keys into a client bundle; keep a separate
-browser-safe config or pass only `messages` when the main config contains
-secrets.
+`createI18nFromConfig` remains as a compatibility alias.
+
+## Reading the configuration
+
+On a server, `readConfig` from `@ndnci/translify/server` reads
+`.translify/config.yml` itself: it looks for the file in the current directory
+and its parents, like the command, and applies the same defaults.
+
+```ts
+import { readConfig } from '@ndnci/translify/server';
+
+const { root, path, config } = readConfig();
+// config.translations, config.routing and config.runtime, with their defaults
+```
+
+Pass `cwd` to start the search elsewhere, or `configPath` to read a given file.
+Only the sections the runtime uses are returned; the command checks the whole
+file (`translify check-config`). The `ai` section holds no API key, so the
+configuration is safe to read, but it is meant for the server: import catalogs,
+not the configuration file, into a browser bundle.
 
 ## Localized URLs
 
-URL behavior lives in `translify.config.ts`, next to the catalogue settings.
+URL behavior lives in the `routing` section of the configuration.
 `locale_prefix` accepts `always`, `as-needed`, or `never`; automatic detection
 can be disabled independently. Public pathnames can translate static segments
 without changing dynamic parameter names.
 
 ```ts
 import { createI18nRouter } from '@ndnci/translify/vanilla';
-import config from '../../translify.config';
+import { config } from './i18n';
 
 export const routing = createI18nRouter(config);
 
@@ -224,7 +239,7 @@ reactive.
 ```
 
 SvelteKit can create `i18n` from server-loaded messages in `+layout.server.ts`
-and pass only the serializable locale and catalogues to the layout.
+and pass only the serializable locale and catalogs to the layout.
 
 ## Angular
 
@@ -281,7 +296,9 @@ never stores a request locale in module-global mutable state.
 ```ts
 // src/i18n/request.ts
 import { createNextI18n } from '@ndnci/translify/next';
-import config from '../../translify.config';
+import { readConfig } from '@ndnci/translify/server';
+
+const { config } = readConfig();
 
 const loaders = {
   en: () => import('../../messages/en.json').then((m) => m.default),
@@ -324,11 +341,12 @@ type guard, and `generateStaticParams()` returns every configured locale for
 SSG. Use `createI18nRouter(config)` from the same `/next` entry point in the
 framework middleware; no second routing configuration is required.
 
-## Node, serverless and API routes
+## Node and serverless
 
-The server entry discovers `translify.config.*` and every configured catalogue
-from the project directory. It creates fresh state per call, so concurrent
-requests cannot leak their locale into one another.
+The server entry reads `.translify/config.yml` and every catalog matched by
+`translations.files` from the project directory, merging the files of each
+language. It creates fresh state per call, so concurrent requests cannot leak
+their locale into one another.
 
 ```ts
 import { getServerTranslations } from '@ndnci/translify/server';
@@ -341,7 +359,7 @@ export async function GET(request: Request) {
 
 Pass `locale` when it already comes from a trusted route parameter. Otherwise,
 the standard Web `Request` is resolved using the localized URL, preference
-cookie and `Accept-Language` behavior from `translify.config.ts`.
+cookie and `Accept-Language` behavior of the `routing` section.
 
 ```ts
 import { createServerI18n } from '@ndnci/translify/server';
@@ -350,7 +368,7 @@ const i18n = await createServerI18n({ locale: 'fr' });
 const subject = i18n.t('email.subject', { name: customer.name });
 ```
 
-The server entry is Node-only because it reads local JSON catalogues. Edge
+The server entry is Node-only because it reads local JSON catalogs. Edge
 runtimes should bundle messages and use the browser-safe `/vanilla` runtime;
 both expose the same translation, namespace and formatting APIs.
 
@@ -380,4 +398,4 @@ instances to report structured `TranslifyRuntimeError` values.
 | Symfony and Laravel / PHP runtimes | Planned                             |
 
 Every adapter delegates to the same observable Vanilla core. Applications can
-change framework without changing catalogue syntax or translation behavior.
+change framework without changing catalog syntax or translation behavior.

@@ -1,0 +1,669 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Config",
+  "description": "A Translify project's configuration.",
+  "type": "object",
+  "properties": {
+    "source": {
+      "description": "The source files to scan for translation keys and hardcoded text.",
+      "$ref": "#/$defs/Source",
+      "default": {
+        "include": [
+          "src/**/*.{ts,tsx,js,jsx}",
+          "app/**/*.{ts,tsx,js,jsx}"
+        ],
+        "exclude": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/*.stories.*",
+          "**/node_modules/**",
+          "**/dist/**",
+          "**/build/**",
+          "**/.next/**",
+          "**/.turbo/**"
+        ]
+      }
+    },
+    "translations": {
+      "description": "The translation catalogs.",
+      "$ref": "#/$defs/Translations",
+      "default": {
+        "default_language": "en",
+        "files": [
+          "messages/**/*.json",
+          "locales/**/*.json",
+          "i18n/**/*.json"
+        ],
+        "split": {
+          "depth": 1,
+          "groups": [],
+          "group_match": "keys"
+        }
+      }
+    },
+    "routing": {
+      "description": "How the application runtime maps locales to URLs.",
+      "$ref": "#/$defs/Routing",
+      "default": {
+        "locales": [],
+        "locale_prefix": "as-needed",
+        "locale_detection": true,
+        "locale_cookie": {
+          "name": "translify_locale",
+          "max_age": 31536000,
+          "same_site": "lax",
+          "secure": false
+        },
+        "pathnames": {},
+        "base_path": "",
+        "trailing_slash": "preserve"
+      }
+    },
+    "runtime": {
+      "description": "Options of the application runtime.",
+      "$ref": "#/$defs/Runtime",
+      "default": {
+        "locale": "auto",
+        "missing_message": "key"
+      }
+    },
+    "extraction": {
+      "description": "How translation calls are recognized in source files.",
+      "$ref": "#/$defs/Extraction",
+      "default": {
+        "translation_functions": [
+          "t",
+          "i18n.t",
+          "translate",
+          "$t"
+        ],
+        "namespace_functions": [
+          "useTranslations",
+          "getTranslations"
+        ],
+        "ignored_words": [
+          "OK",
+          "API",
+          "ID",
+          "URL",
+          "HTTP",
+          "HTTPS"
+        ],
+        "ignored_patterns": [
+          "^v\\d+",
+          "^\\d+(\\.\\d+)*$",
+          "^[A-Z_]+$",
+          "^https?://"
+        ],
+        "custom_regex_patterns": [],
+        "include_comments": false
+      }
+    },
+    "detection": {
+      "description": "Files to leave out of hardcoded-text detection.",
+      "$ref": "#/$defs/Detection",
+      "default": {
+        "ignore_files_containing": [],
+        "ignore_paths_containing": [],
+        "ignore_filenames_matching": []
+      }
+    },
+    "ai": {
+      "description": "The AI model used by `translate` and `review`.",
+      "$ref": "#/$defs/Ai",
+      "default": {
+        "provider": "openai",
+        "model": "gpt-5.6-luna",
+        "temperature": 0.0,
+        "batch_size": 50,
+        "verify": false,
+        "values_only": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "Source": {
+      "description": "The source files to scan.",
+      "type": "object",
+      "properties": {
+        "include": {
+          "description": "Glob patterns of the files to scan, relative to the project.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "src/**/*.{ts,tsx,js,jsx}",
+            "app/**/*.{ts,tsx,js,jsx}"
+          ]
+        },
+        "exclude": {
+          "description": "Glob patterns of the files to leave out.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/*.test.*",
+            "**/*.spec.*",
+            "**/*.stories.*",
+            "**/node_modules/**",
+            "**/dist/**",
+            "**/build/**",
+            "**/.next/**",
+            "**/.turbo/**"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Translations": {
+      "description": "The translation catalogs.",
+      "type": "object",
+      "properties": {
+        "default_language": {
+          "description": "BCP 47 tag of the reference language, the source of truth for every other one.",
+          "type": "string",
+          "default": "en"
+        },
+        "files": {
+          "description": "Glob patterns of the JSON catalogs: one file per language (`messages/en.json`) or one\ndirectory per language (`messages/en/auth.json`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "messages/**/*.json",
+            "locales/**/*.json",
+            "i18n/**/*.json"
+          ]
+        },
+        "split": {
+          "description": "How `split-translations` and new keys distribute keys between the files of a language.",
+          "$ref": "#/$defs/Split",
+          "default": {
+            "depth": 1,
+            "groups": [],
+            "group_match": "keys"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Split": {
+      "description": "How keys are distributed between the files of a language.",
+      "type": "object",
+      "properties": {
+        "depth": {
+          "description": "Dot-key depth of the default grouping: 1 puts `auth.login.title` in `auth.json`.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "default": 1
+        },
+        "groups": {
+          "description": "Custom groups. A name alone (`tools`) is short for `{ name: tools, match: [tools] }`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SplitGroup"
+          },
+          "default": []
+        },
+        "group_match": {
+          "description": "What the matchers of the custom groups look at.",
+          "$ref": "#/$defs/GroupMatch",
+          "default": "keys"
+        },
+        "output_pattern": {
+          "description": "Path of a group's file, with `{language}` and `{group}`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "SplitGroup": {
+      "description": "A custom group of keys, written to its own file.",
+      "anyOf": [
+        {
+          "description": "The group's name, also its only matcher.",
+          "type": "string"
+        },
+        {
+          "description": "A group with its own matchers.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "File name without `.json`.",
+              "type": "string"
+            },
+            "match": {
+              "description": "Case-insensitive substrings or regular expressions.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      ]
+    },
+    "GroupMatch": {
+      "description": "What custom group matchers look at.",
+      "oneOf": [
+        {
+          "description": "The dot-keys.",
+          "type": "string",
+          "const": "keys"
+        },
+        {
+          "description": "The values of the default language.",
+          "type": "string",
+          "const": "values"
+        },
+        {
+          "description": "Both.",
+          "type": "string",
+          "const": "both"
+        }
+      ]
+    },
+    "Routing": {
+      "description": "How the application runtime maps locales to URLs.",
+      "type": "object",
+      "properties": {
+        "locales": {
+          "description": "The locales the application serves.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "locale_prefix": {
+          "description": "Whether URLs carry the locale always, except for the default one, or never.",
+          "$ref": "#/$defs/LocalePrefix",
+          "default": "as-needed"
+        },
+        "locale_detection": {
+          "description": "Detect the locale from the cookie and the `Accept-Language` header.",
+          "type": "boolean",
+          "default": true
+        },
+        "locale_cookie": {
+          "description": "The cookie that remembers a chosen locale, or `false` for none.",
+          "$ref": "#/$defs/LocaleCookie",
+          "default": {
+            "name": "translify_locale",
+            "max_age": 31536000,
+            "same_site": "lax",
+            "secure": false
+          }
+        },
+        "pathnames": {
+          "description": "Internal paths mapped to one public path, or to one per locale.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Pathname"
+          },
+          "default": {}
+        },
+        "base_path": {
+          "description": "The application's base path, such as `/shop`.",
+          "type": "string",
+          "default": ""
+        },
+        "trailing_slash": {
+          "description": "Trailing slashes of the generated URLs.",
+          "$ref": "#/$defs/TrailingSlash",
+          "default": "preserve"
+        }
+      },
+      "additionalProperties": false
+    },
+    "LocalePrefix": {
+      "description": "Whether URLs carry the locale.",
+      "oneOf": [
+        {
+          "description": "Every URL.",
+          "type": "string",
+          "const": "always"
+        },
+        {
+          "description": "Every URL but those of the default locale.",
+          "type": "string",
+          "const": "as-needed"
+        },
+        {
+          "description": "No URL.",
+          "type": "string",
+          "const": "never"
+        }
+      ]
+    },
+    "LocaleCookie": {
+      "description": "The locale cookie: its settings, or `false` for none.",
+      "anyOf": [
+        {
+          "description": "`false`: no cookie is read or written.",
+          "type": "boolean"
+        },
+        {
+          "description": "The cookie's settings.",
+          "$ref": "#/$defs/Cookie"
+        }
+      ]
+    },
+    "Cookie": {
+      "description": "The settings of the locale cookie.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The cookie's name.",
+          "type": "string",
+          "default": "translify_locale"
+        },
+        "max_age": {
+          "description": "Its lifetime in seconds: a year by default.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 1,
+          "default": 31536000
+        },
+        "same_site": {
+          "description": "Its `SameSite` attribute.",
+          "$ref": "#/$defs/SameSite",
+          "default": "lax"
+        },
+        "secure": {
+          "description": "Its `Secure` attribute.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "SameSite": {
+      "description": "The `SameSite` attribute of a cookie.",
+      "oneOf": [
+        {
+          "description": "`Lax`.",
+          "type": "string",
+          "const": "lax"
+        },
+        {
+          "description": "`Strict`.",
+          "type": "string",
+          "const": "strict"
+        },
+        {
+          "description": "`None`.",
+          "type": "string",
+          "const": "none"
+        }
+      ]
+    },
+    "Pathname": {
+      "description": "One public path for every locale, or one per locale.",
+      "anyOf": [
+        {
+          "description": "The same public path for every locale.",
+          "type": "string"
+        },
+        {
+          "description": "The public path of each locale.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "TrailingSlash": {
+      "description": "Trailing slashes of the generated URLs.",
+      "oneOf": [
+        {
+          "description": "As written.",
+          "type": "string",
+          "const": "preserve"
+        },
+        {
+          "description": "Always added.",
+          "type": "string",
+          "const": "always"
+        },
+        {
+          "description": "Always removed.",
+          "type": "string",
+          "const": "never"
+        }
+      ]
+    },
+    "Runtime": {
+      "description": "Options of the application runtime.",
+      "type": "object",
+      "properties": {
+        "locale": {
+          "description": "The initial locale, or `auto` to detect it.",
+          "type": "string",
+          "default": "auto"
+        },
+        "missing_message": {
+          "description": "What a missing message renders as.",
+          "$ref": "#/$defs/MissingMessage",
+          "default": "key"
+        },
+        "time_zone": {
+          "description": "A fixed IANA time zone, so that server and browser render dates alike.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "MissingMessage": {
+      "description": "What a missing message renders as.",
+      "oneOf": [
+        {
+          "description": "Its key.",
+          "type": "string",
+          "const": "key"
+        },
+        {
+          "description": "Nothing.",
+          "type": "string",
+          "const": "empty"
+        },
+        {
+          "description": "An error.",
+          "type": "string",
+          "const": "throw"
+        }
+      ]
+    },
+    "Extraction": {
+      "description": "How translation calls are recognized.",
+      "type": "object",
+      "properties": {
+        "translation_functions": {
+          "description": "Functions, or member expressions, whose first argument is a key: `t`, `i18n.t`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "t",
+            "i18n.t",
+            "translate",
+            "$t"
+          ]
+        },
+        "namespace_functions": {
+          "description": "Functions whose first argument, or `namespace` property, prefixes the keys of the\nfunction they return: `const t = useTranslations(\"Home\")` makes `t(\"title\")` the key\n`Home.title`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "useTranslations",
+            "getTranslations"
+          ]
+        },
+        "ignored_words": {
+          "description": "Words never reported as hardcoded text.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "OK",
+            "API",
+            "ID",
+            "URL",
+            "HTTP",
+            "HTTPS"
+          ]
+        },
+        "ignored_patterns": {
+          "description": "Regular expressions of strings never reported as hardcoded text.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "^v\\d+",
+            "^\\d+(\\.\\d+)*$",
+            "^[A-Z_]+$",
+            "^https?://"
+          ]
+        },
+        "custom_regex_patterns": {
+          "description": "More regular expressions, added to `ignored_patterns`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "include_comments": {
+          "description": "Include comments in the reports.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "Detection": {
+      "description": "Files to leave out of hardcoded-text detection.",
+      "type": "object",
+      "properties": {
+        "ignore_files_containing": {
+          "description": "Files whose content contains one of these strings, such as generated files.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "ignore_paths_containing": {
+          "description": "Files whose path contains one of these strings.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "ignore_filenames_matching": {
+          "description": "Files whose name matches one of these regular expressions.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    "Ai": {
+      "description": "The AI provider and model used by `translate` and `review`. The API key is read from the\nenvironment (or a `.env` file), never from this file.",
+      "type": "object",
+      "properties": {
+        "provider": {
+          "description": "The provider.",
+          "$ref": "#/$defs/Provider",
+          "default": "openai"
+        },
+        "model": {
+          "description": "The model: `gpt-5.6-luna` with OpenAI, any slug of openrouter.ai/models with\nOpenRouter, such as `deepseek/deepseek-v4-flash`.",
+          "type": "string",
+          "default": "gpt-5.6-luna"
+        },
+        "api_key_env": {
+          "description": "The environment variable holding the API key; by default `OPENAI_API_KEY` or\n`OPENROUTER_API_KEY`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "temperature": {
+          "description": "Sampling temperature: 0 gives the most consistent translations.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.0,
+          "maximum": 2.0,
+          "default": 0.0
+        },
+        "batch_size": {
+          "description": "Keys sent in one request.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 50
+        },
+        "verify": {
+          "description": "Ask a second pass to check and correct each translated batch.",
+          "type": "boolean",
+          "default": false
+        },
+        "verify_model": {
+          "description": "The model of that second pass; by default `model`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "values_only": {
+          "description": "Send only the source values, without their keys.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "Provider": {
+      "description": "An AI provider.",
+      "oneOf": [
+        {
+          "description": "api.openai.com.",
+          "type": "string",
+          "const": "openai"
+        },
+        {
+          "description": "openrouter.ai.",
+          "type": "string",
+          "const": "openrouter"
+        }
+      ]
+    }
+  }
+}

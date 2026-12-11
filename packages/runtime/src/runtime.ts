@@ -62,7 +62,7 @@ function resolveRuntimeOptions<Catalogs extends MessageCatalog>(
   const messages = options.messages ?? (config?.runtime?.messages as Catalogs | undefined);
   if (!messages || Object.keys(messages).length === 0) {
     throw new Error(
-      'No runtime messages were provided. Add runtime.messages to translify.config or pass messages to createI18n().',
+      'No runtime messages were provided: pass messages to createI18n(), or runtime.messages in its config.',
     );
   }
 

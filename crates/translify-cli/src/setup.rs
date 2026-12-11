@@ -14,7 +14,7 @@ use crate::report;
 /// The file written by `translify init`. Every value shown is the default unless said
 /// otherwise; lines can be removed to keep the default.
 const TEMPLATE: &str = r#"# yaml-language-server: $schema=https://ndnci.github.io/translify/schema/config.json
-# Translify's configuration: https://ndnci.github.io/translify/configuration
+# Translify's configuration: https://ndnci.github.io/translify/guide/configuration
 # Every setting has a default: remove what you do not change.
 
 source:
@@ -162,7 +162,7 @@ pub fn check_config(start: &Path, config: Option<&Path>) -> anyhow::Result<ExitC
 }
 
 pub fn schema(out: Option<&Path>) -> anyhow::Result<ExitCode> {
-    let text = serde_json::to_string_pretty(&translify_config::schema())? + "\n";
+    let text = translify_config::schema_text();
     match out {
         Some(path) => {
             if let Some(parent) = path.parent() {
