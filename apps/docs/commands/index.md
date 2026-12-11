@@ -30,6 +30,7 @@ options of one.
 | [`translate`](./translate)                   | Translates the missing keys with the AI model of the configuration                     |
 | [`review`](./review)                         | Has the AI model score the existing translations and suggest better ones               |
 | [`studio`](./studio)                         | Opens the studio in the browser: browse and edit every catalog side by side            |
+| [`ui`](./ui)                                 | Opens the project, or the list of projects, in the desktop application                 |
 | [`upgrade`](./upgrade)                       | Installs the latest release, or a given version, the way Translify was installed       |
 
 ## Global options

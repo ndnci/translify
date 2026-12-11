@@ -9,4 +9,5 @@ pub mod review;
 pub mod setup;
 pub mod studio;
 pub mod translate;
+pub mod ui;
 pub mod upgrade;

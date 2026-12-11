@@ -99,6 +99,12 @@ impl ReviewCache {
         fs::rename(&temporary, &self.path).map_err(io)
     }
 
+    /// The score `model` gave to the translation of `key` into `language`, when it was reviewed
+    /// with this source text and translation. Looking it up does not count as using it.
+    pub fn score(&self, language: &str, key: &str, source: &str, translation: &str, model: &str) -> Option<u8> {
+        self.entries.get(&hash(language, key, source, translation, model)).map(|verdict| verdict.score)
+    }
+
     /// Starts a run: [`ReviewCache::prune`] keeps only what is used from now on.
     pub(crate) fn begin(&mut self) {
         self.used.clear();
@@ -149,6 +155,8 @@ mod tests {
 
         let mut reloaded = ReviewCache::load(dir.path());
         assert_eq!(reloaded.len(), 2);
+        assert_eq!(reloaded.score("fr", "a", "A", "À", "m"), Some(40));
+        assert_eq!(reloaded.score("fr", "a", "A", "Â", "m"), None);
         assert_eq!(reloaded.get(&first).unwrap().score, 90);
         reloaded.prune();
         assert_eq!(reloaded.len(), 1);

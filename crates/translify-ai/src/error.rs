@@ -105,6 +105,11 @@ pub enum Error {
         message: String,
     },
 
+    /// The caller stopped the run, such as the desktop application's Cancel button. What was
+    /// done before stays done.
+    #[error("Cancelled.")]
+    Cancelled,
+
     /// A file could not be read or written.
     #[error("Could not access {}: {source}", path.display())]
     Io {

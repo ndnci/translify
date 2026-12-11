@@ -67,6 +67,19 @@ binary. See [Migrating from 1.x](https://ndnci.github.io/translify/guide/migrati
 - Every check accepts `--output FILE` for a JSON or text report.
 - `@ndnci/translify/server` reads `.translify/config.yml` itself, and exports
   `readConfig` for applications that need the configuration.
+- Add the desktop application, `translify-desktop`, built with GPUI: recent
+  projects and a new project form (`init` and `add-languages` in one step); a
+  grid of every key and language, grouped by file and namespace, with search,
+  filters (missing, empty, identical to the source, low review score), inline
+  editing that keeps each file's formatting, and adding, renaming, deleting and
+  copying keys; the audit as counts to explore, with `add-missing`,
+  `audit-fix` and `optimize` previewed before they write; translating the
+  missing keys and reviewing translations with AI, with progress, cancelling
+  and suggestions to accept, edit or reject; and an editor of
+  `.translify/config.yml` checked as you type. It follows changes made to the
+  files by other programs. `translify ui` opens it; `install.sh --desktop` and
+  `install.ps1` (`TRANSLIFY_DESKTOP=1`) install it from the release archives for
+  Linux, macOS and Windows, and keep it on update.
 
 ## 1.1.0
 

@@ -15,6 +15,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # What GPUI (translify-desktop) links against on Linux.
+  LINUX_PACKAGES: libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev
 
 jobs:
   # The npm package (runtime library and launcher), the demo and the documentation site.
@@ -72,6 +74,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - run: |
+          # The list is split into packages on purpose.
+          # shellcheck disable=SC2086
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
@@ -88,22 +94,39 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: |
+          # The list is split into packages on purpose.
+          # shellcheck disable=SC2086
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
+      # The whole workspace, desktop included, so that every platform's build is checked.
       # Includes the check that apps/docs/public/schema/config.json is current.
       - run: cargo test --workspace --locked --no-fail-fast
 
   rust-msrv:
-    name: Minimum Rust version
+    name: Minimum Rust versions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: |
+          # The list is split into packages on purpose.
+          # shellcheck disable=SC2086
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+      - name: Everything but the desktop, with the version of the root Cargo.toml
+        run: |
           msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
           rustup toolchain install "$msrv" --profile minimal
-          cargo +"$msrv" check --workspace --all-targets --locked
+          cargo +"$msrv" check --workspace --exclude translify-desktop --all-targets --locked
+      # GPUI needs a newer Rust: the desktop has its own rust-version.
+      - name: The desktop, with its own
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' crates/translify-desktop/Cargo.toml)
+          rustup toolchain install "$msrv" --profile minimal
+          cargo +"$msrv" check -p translify-desktop --all-targets --locked
 
   rust-deny:
     name: Licences and advisories

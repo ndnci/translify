@@ -50,6 +50,7 @@ export default defineConfig({
         items: [
           { text: 'Installation', link: '/guide/installation' },
           { text: 'Quick Start', link: '/guide/getting-started' },
+          { text: 'Desktop application', link: '/guide/desktop' },
           { text: 'Configuration', link: '/guide/configuration' },
           { text: 'Migrating from 1.x', link: '/guide/migrating' },
           { text: 'AI Models & Costs', link: '/guide/models' },
@@ -71,6 +72,7 @@ export default defineConfig({
           { text: 'translate', link: '/commands/translate' },
           { text: 'review', link: '/commands/review' },
           { text: 'studio', link: '/commands/studio' },
+          { text: 'ui', link: '/commands/ui' },
           { text: 'check-config', link: '/commands/check-config' },
           { text: 'schema', link: '/commands/schema' },
           { text: 'check-missing', link: '/commands/check-missing' },
