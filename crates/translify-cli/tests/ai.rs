@@ -129,6 +129,55 @@ fn translate_resumes_a_failed_run_from_its_checkpoint() {
     assert!(!dir.path().join(CHECKPOINT_FILE).exists());
 }
 
+/// A project holding only `files`, on top of the configuration.
+fn project_of(files: &[(&str, &str)]) -> (TempDir, Project) {
+    let (dir, project) = setup(files);
+    for path in ["messages/en.json", "messages/fr.json"] {
+        fs::remove_file(dir.path().join(path)).unwrap_or_else(|error| panic!("{error}"));
+    }
+    (dir, project)
+}
+
+#[test]
+fn translate_gives_each_catalog_the_texts_of_its_own_folder() {
+    let (dir, project) = project_of(&[
+        ("messages/extension/en.json", r#"{"pair":{"title":"Pair"}}"#),
+        ("messages/extension/fr.json", "{}"),
+        ("messages/mobile/en.json", r#"{"scan":{"title":"Scan","help":"Help"},"name":"Mobile"}"#),
+        ("messages/mobile/fr.json", "{}"),
+        ("messages/web/en.json", r#"{"a":"A","b":"B","name":"Web"}"#),
+        ("messages/web/fr.json", "{}"),
+    ]);
+    let calls = Rc::new(Cell::new(0));
+    assert_eq!(run_translate(&project, &TranslateArgs::default(), translator(calls.clone(), None), None), ExitCode::SUCCESS);
+    assert_eq!(calls.get(), 7, "one key per batch: 1 + 3 + 3");
+    let json = |path: &str| serde_json::from_str::<Value>(&read(dir.path(), path)).unwrap();
+    assert_eq!(json("messages/extension/fr.json"), json!({"pair": {"title": "[fr] Pair"}}));
+    assert_eq!(json("messages/mobile/fr.json"), json!({"scan": {"title": "[fr] Scan", "help": "[fr] Help"}, "name": "[fr] Mobile"}));
+    assert_eq!(json("messages/web/fr.json"), json!({"a": "[fr] A", "b": "[fr] B", "name": "[fr] Web"}));
+}
+
+#[test]
+fn translate_pairs_language_folders_within_their_application() {
+    let config = CONFIG.replace("messages/**/*.json", "apps/*/messages/**/*.json");
+    let (dir, project) = project_of(&[
+        (".translify/config.yml", &config),
+        ("apps/api/messages/en/common.json", r#"{"x":"X","y":"Y","z":"Z"}"#),
+        ("apps/api/messages/fr/common.json", "{}"),
+        ("apps/web/messages/en/common.json", r#"{"title":"Home"}"#),
+        ("apps/web/messages/fr/common.json", "{}"),
+    ]);
+    let args = TranslateArgs { file: vec!["apps/web/messages/fr/common.json".into()], ..TranslateArgs::default() };
+    let calls = Rc::new(Cell::new(0));
+    assert_eq!(run_translate(&project, &args, translator(calls.clone(), None), None), ExitCode::SUCCESS);
+    assert_eq!(calls.get(), 1);
+    assert_eq!(run_translate(&project, &TranslateArgs::default(), translator(calls.clone(), None), None), ExitCode::SUCCESS);
+    assert_eq!(calls.get(), 4);
+    let json = |path: &str| serde_json::from_str::<Value>(&read(dir.path(), path)).unwrap();
+    assert_eq!(json("apps/api/messages/fr/common.json"), json!({"x": "[fr] X", "y": "[fr] Y", "z": "[fr] Z"}));
+    assert_eq!(json("apps/web/messages/fr/common.json"), json!({"title": "[fr] Home"}));
+}
+
 /// A reviewer: `home.title` scores 40 with a suggestion, `nav` 60 without, the rest 95. Fails
 /// for `fail_language`.
 fn reviewer(calls: Rc<Cell<usize>>, fail_language: Option<&'static str>) -> FakeChat<'static> {
@@ -217,6 +266,38 @@ fn review_goes_through_suggestions_one_by_one_in_a_terminal() {
     let code = run_review(&project, &ReviewArgs { languages: vec!["de".into()], ..ReviewArgs::default() }, &chat, Some("a\n"));
     assert_eq!(code, ExitCode::SUCCESS);
     assert_eq!(read(dir.path(), "messages/de.json"), "{\"home\": {\"title\": \"Bienvenue {name}\"}, \"nav\": \"Startseite\"}");
+}
+
+#[test]
+fn review_tells_which_texts_it_leaves_out_with_several_catalogs() {
+    let (_dir, project) = project_of(&[
+        ("messages/mobile/en.json", r#"{"title":"Scan","ok":"OK"}"#),
+        ("messages/mobile/fr.json", r#"{"ok":"OK"}"#),
+        ("messages/web/en.json", r#"{"title":"Home","ok":"OK"}"#),
+    ]);
+    let message = review::conflicts_message(&project.catalogs().unwrap()).unwrap();
+    assert!(message.starts_with("1 key has different texts"), "{message}");
+    assert!(message.contains("title in messages/mobile/en.json, messages/web/en.json"), "{message}");
+    let (_dir, project) = setup(&[]);
+    assert_eq!(review::conflicts_message(&project.catalogs().unwrap()), None);
+}
+
+#[test]
+fn translate_refuses_a_file_whose_catalog_has_no_source() {
+    let (dir, project) = project_of(&[
+        ("messages/admin/fr.json", "{}"),
+        ("messages/mobile/en.json", r#"{"scan":"Scan"}"#),
+        ("messages/mobile/fr.json", "{}"),
+        ("messages/web/en.json", r#"{"home":"Home"}"#),
+    ]);
+    let connect = || -> Result<Box<dyn Chat>, Error> { panic!("nothing is sent") };
+    let error = translate::run(&project, &TranslateArgs::default(), &connect, None).unwrap_err().to_string();
+    assert!(error.contains("messages/admin/fr.json") && error.contains("messages/mobile/en.json, messages/web/en.json"), "{error}");
+    assert_eq!(read(dir.path(), "messages/admin/fr.json"), "{}");
+
+    let args = TranslateArgs { file: vec!["messages/mobile/fr.json".into()], ..TranslateArgs::default() };
+    assert_eq!(run_translate(&project, &args, translator(Rc::new(Cell::new(0)), None), None), ExitCode::SUCCESS);
+    assert_eq!(serde_json::from_str::<Value>(&read(dir.path(), "messages/mobile/fr.json")).unwrap(), json!({"scan": "[fr] Scan"}));
 }
 
 #[test]

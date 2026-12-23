@@ -17,6 +17,5 @@ pub use chat::{Chat, ChatRequest, ChatResponse, HttpChat, Message, RetryPolicy, 
 pub use checkpoint::{CHECKPOINT_FILE, Checkpoint, CheckpointSummary, now_iso};
 pub use error::Error;
 pub use translate::{
-    BatchTranslation, FileProgress, JobResult, Progress, TranslateJob, TranslateOptions, entries_to_translate, reference_signature,
-    translate, translate_batch,
+    BatchTranslation, FileProgress, JobResult, Progress, TranslateJob, TranslateOptions, entries_to_translate, translate, translate_batch,
 };

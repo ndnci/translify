@@ -20,8 +20,11 @@ It needs the provider's API key, like [`translate`](./translate): see
 ## What it checks
 
 Each translation is compared with the text of the default language under the
-same key. Before anything is sent, free **local checks** look for what is
-certainly wrong:
+same key. All the files of a language are read as one catalog: in a project with
+[several catalogs](/guide/configuration#several-catalogs-in-one-project), a key
+with different texts in two of them is reviewed once, with the last text, and
+`review` warns about it. Before anything is sent, free **local checks** look for
+what is certainly wrong:
 
 | Check        | Severity        | Example                                                                   |
 | ------------ | --------------- | ------------------------------------------------------------------------- |

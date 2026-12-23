@@ -49,6 +49,8 @@ pub struct AiView {
     provider: Provider,
     /// The languages besides the default one, with their keys to translate.
     languages: Vec<(String, usize)>,
+    /// Why a language's keys could not be counted: a file without a source that can be told.
+    unpaired: Option<String>,
     translate: BTreeSet<String>,
     review: BTreeSet<String>,
     min_score: Entity<TextField>,
@@ -89,6 +91,7 @@ impl AiView {
             generation: 0,
             provider,
             languages: Vec::new(),
+            unpaired: None,
             translate: BTreeSet::new(),
             review: BTreeSet::new(),
             min_score,
@@ -114,10 +117,20 @@ impl AiView {
         self.provider = Provider::of(&workspace.root, &workspace.config.ai);
         let default_language = workspace.default_language().to_owned();
         let others: Vec<String> = workspace.languages.iter().filter(|language| **language != default_language).cloned().collect();
-        let jobs = jobs::translate_jobs(&workspace.files, &default_language, &others);
+        self.unpaired = None;
         self.languages = others
             .iter()
-            .map(|language| (language.clone(), jobs.iter().filter(|job| job.language == *language).map(|job| job.entries.len()).sum()))
+            .map(|language| {
+                // One language at a time: a file without source leaves the others' counts right.
+                let count = match jobs::translate_jobs(&workspace.files, &default_language, std::slice::from_ref(language)) {
+                    Ok(jobs) => jobs.iter().map(|job| job.entries.len()).sum(),
+                    Err(error) => {
+                        self.unpaired.get_or_insert_with(|| error.to_string());
+                        0
+                    }
+                };
+                (language.clone(), count)
+            })
             .collect();
         let first = self.translate.is_empty() && self.review.is_empty();
         self.translate.retain(|language| others.contains(language));
@@ -165,7 +178,13 @@ impl AiView {
         let workspace = self.workspace.read(cx);
         let default_language = workspace.default_language().to_owned();
         let languages: Vec<String> = self.translate.iter().cloned().collect();
-        let jobs = jobs::translate_jobs(&workspace.files, &default_language, &languages);
+        let jobs = match jobs::translate_jobs(&workspace.files, &default_language, &languages) {
+            Ok(jobs) => jobs,
+            Err(error) => {
+                cx.emit(Notice::error(format!("{error}.")));
+                return;
+            }
+        };
         if jobs.is_empty() {
             cx.emit(Notice::info("Nothing to translate: every key of these languages has a translation."));
             return;
@@ -268,26 +287,27 @@ impl AiView {
                     return true;
                 };
                 self.run = None;
-                match finished {
+                let failed = finished.is_err();
+                let mut text = match finished {
                     Ok(report) => {
                         self.proposals = jobs::proposals(&report);
                         let reviewed: usize = report.languages.iter().map(|language| language.reviewed).sum();
                         let below: usize = report.languages.iter().map(|language| language.items.len()).sum();
-                        cx.emit(Notice::info(format!(
+                        format!(
                             "Reviewed {}: {} below {}, {}.",
                             plural(reviewed, "translation", "translations"),
                             below,
                             report.min_score,
                             plural(self.proposals.len(), "suggestion", "suggestions")
-                        )));
+                        )
                     }
-                    Err(error) => {
-                        cx.emit(Notice::error(format!("The review stopped: {error} The verdicts received are kept for next time.")))
-                    }
+                    Err(error) => format!("The review stopped: {error} The verdicts received are kept for next time."),
+                };
+                for warning in &state.warnings {
+                    text.push('\n');
+                    text.push_str(warning);
                 }
-                if let Some(warning) = &state.warning {
-                    cx.emit(Notice::error(warning.clone()));
-                }
+                cx.emit(if failed || !state.warnings.is_empty() { Notice::error(text) } else { Notice::info(text) });
                 self.reviewed = Some(state);
                 // The review cache changed: the low scores of Translations follow.
                 self.workspace.update(cx, |workspace, cx| {
@@ -433,6 +453,7 @@ impl AiView {
             .child(div().flex().items_center().gap(rems(0.6)).child(icon("globe", 1.2, theme.accent_text)).child(ui::heading("Translate missing keys", 2, cx)))
             .child(ui::muted("Translates the keys each language lacks or leaves empty, from the default language, and writes each file as soon as it is done, keeping its formatting.", cx))
             .when(self.languages.is_empty(), |el| el.child(ui::muted("The project has only its default language: add another one first.", cx)))
+            .children(self.unpaired.clone().map(|error| ui::muted(format!("{error}."), cx)))
             .child(div().flex().flex_wrap().gap(rems(0.4)).children(chips))
             .child(
                 div()

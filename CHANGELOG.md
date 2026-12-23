@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 Each release has a section, named after its version, which becomes the notes of
 its GitHub release.
 
+## 2.1.0
+
+### Features
+
+- `translify translate` and the desktop application support several independent
+  catalogs in one project, such as one per application:
+  `messages/web/en.json` and `messages/mobile/en.json`, or
+  `apps/web/messages/en/common.json` and `apps/api/messages/en/common.json`.
+  Each file is translated from the source beside it.
+
+### Bug Fixes
+
+- With several catalogs, every translated file received the keys of the last one
+  and its own keys were never translated, without any error. Files filled by
+  mistake keep the extra keys: `translate` never removes keys.
+- `translate` stops before sending anything, naming the files, when a file has no
+  source beside it and the project has several catalogs, instead of picking one.
+- `review` warns when a key has different texts in several files of a language:
+  it reads the files of a language as one catalog and only sees the last text.
+
 ## 2.0.0
 
 The `translify` command is rewritten in Rust: one static binary, no Node.js

@@ -128,6 +128,34 @@ file holds full dot keys: the keys of `messages/en/auth.json` start with `auth.`
 only if its JSON does. `*` and `**` skip names starting with a dot unless the
 pattern names them.
 
+### Several catalogs in one project
+
+A project can hold independent catalogs, such as one per application, each in
+its own directory:
+
+```text
+messages/web/en.json      apps/web/messages/en/common.json
+messages/web/fr.json      apps/web/messages/fr/common.json
+messages/mobile/en.json   apps/api/messages/en/common.json
+messages/mobile/fr.json   apps/api/messages/fr/common.json
+```
+
+[`translate`](/commands/translate) and the desktop application translate each
+file from the source in its own directory. The other commands that compare
+languages still read **all the files of a language as one catalog**:
+
+- [`review`](/commands/review) reviews only the last text of a key that several
+  catalogs hold with different texts, and warns about it;
+- [`check-missing`](/commands/check-missing),
+  [`check-consistency`](/commands/check-consistency) and
+  [`audit`](/commands/audit) do not report a key missing from one catalog when
+  another one of the same language has it;
+- [`add-missing`](/commands/add-missing) and [`audit-fix`](/commands/audit-fix)
+  add a missing key to one catalog of each language only.
+
+To use these commands on each application separately, give each one its own
+`.translify/config.yml`.
+
 ### `translations.split`
 
 Used by [`split-translations`](/commands/split-translations), and by the

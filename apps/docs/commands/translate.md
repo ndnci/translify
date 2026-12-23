@@ -53,6 +53,14 @@ With one directory per language, such as `messages/en/auth.json` and
 of the default language; when there is none, from the whole default-language
 catalog.
 
+A project can hold
+[several catalogs](/guide/configuration#several-catalogs-in-one-project), such
+as `messages/web/en.json` and `messages/mobile/en.json`: each file is translated
+from the source in its own directory only. If a file has no source there,
+`translate` stops before sending anything and names the files, since it cannot
+tell which catalog the file translates: create its source, or exclude it with a
+`!` pattern in `translations.files`.
+
 By default, `translate` shows the progress of each file of each language, with
 counts such as `(126/2396)`; `--no-details` shows only the overall progress.
 When the provider reports usage, the tokens are printed at the end, and with
@@ -115,4 +123,5 @@ already exist, use [`review`](./review).
 - `0`: translated, nothing to translate, or `--dry-run`;
 - `1`: the provider failed or a file could not be written (finished batches are
   kept in the checkpoint);
-- `2`: the configuration is not valid, or the API key is not set.
+- `2`: the configuration is not valid, the API key is not set, or the source of
+  a file cannot be told.
