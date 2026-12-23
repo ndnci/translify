@@ -2,8 +2,6 @@
 //! Translating catalog entries: batches sent to the model, an optional verification pass, and
 //! a run over several files with progress events and a resumable checkpoint.
 
-use std::path::Path;
-
 use indexmap::IndexMap;
 use serde_json::Value;
 use translify_config::Ai;
@@ -318,22 +316,6 @@ pub fn entries_to_translate(
         .collect()
 }
 
-/// What pairs a target file with its default-language file: `__single__` for one file per
-/// language (`messages/fr.json`), else the path after the language's directory
-/// (`common.json` for `messages/fr/common.json`), else the file name.
-pub fn reference_signature(path: &Path, language: &str) -> String {
-    let normalized = path.to_string_lossy().replace('\\', "/");
-    let parts: Vec<&str> = normalized.split('/').filter(|part| !part.is_empty()).collect();
-    let basename = parts.last().copied().unwrap_or(&normalized);
-    if basename.strip_suffix(".json").unwrap_or(basename) == language {
-        return "__single__".to_owned();
-    }
-    match parts[..parts.len().saturating_sub(1)].iter().rposition(|part| *part == language) {
-        Some(index) => parts[index + 1..].join("/"),
-        None => basename.to_owned(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
@@ -510,14 +492,10 @@ mod tests {
     }
 
     #[test]
-    fn selects_missing_entries_and_pairs_files() {
+    fn selects_missing_entries() {
         let reference = map(&[("a", "A"), ("b", "B"), ("c", "C")]);
         let target = map(&[("a", "A fr"), ("b", "  ")]);
         assert_eq!(entries_to_translate(&reference, &target, true), map(&[("b", "B"), ("c", "C")]));
         assert_eq!(entries_to_translate(&reference, &target, false).len(), 3);
-        assert_eq!(reference_signature(Path::new("/p/messages/fr.json"), "fr"), "__single__");
-        assert_eq!(reference_signature(Path::new("/p/messages/fr/auth/login.json"), "fr"), "auth/login.json");
-        assert_eq!(reference_signature(Path::new(r"C:\p\fr\common.json"), "fr"), "common.json");
-        assert_eq!(reference_signature(Path::new("/p/locales/common.fr.json"), "fr"), "common.fr.json");
     }
 }

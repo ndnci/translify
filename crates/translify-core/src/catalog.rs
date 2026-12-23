@@ -9,6 +9,7 @@
 //! [`Plan::apply`] carries out, so that `--dry-run` and tests need no disk access.
 
 mod edit;
+mod pairing;
 mod raw;
 
 use std::cmp::Ordering;
@@ -23,6 +24,7 @@ use translify_config::Translations;
 
 pub(crate) use edit::duplicate_declarations;
 pub use edit::{Added, Style, add_keys, blank_values, quote, remove_duplicate_keys, remove_keys, render, set_values, sort_keys, utf16_cmp};
+pub use pairing::{KeyConflict, References, key_conflicts};
 pub use raw::SyntaxError;
 pub(crate) use raw::{BYTE_ORDER_MARK, Lines};
 
@@ -70,12 +72,36 @@ pub enum Error {
     /// The default language has no catalog.
     #[error("no translation files found for the default language \"{0}\"")]
     NoDefaultFiles(String),
+    /// A translated file has no source beside it, and the project has several catalogs.
+    #[error(
+        "{file}: cannot tell which source texts it translates. {expected} does not exist, and the project has several catalogs: {}. \
+         Create {expected}, or leave the file out with `!{file}` in translations.files",
+        preview(sources)
+    )]
+    UnpairedCatalog {
+        /// The translated file, relative to the project root.
+        file: String,
+        /// Where its source would be.
+        expected: String,
+        /// The default language's files.
+        sources: Vec<String>,
+    },
     /// `audit-fix` was asked for a fix it does not have.
     #[error("unsupported fix \"{0}\"; supported: missing, unused, duplicate-keys, locale-consistency")]
     UnsupportedFix(String),
     /// `split-translations` was given a depth of 0.
     #[error("the split depth must be an integer greater than 0")]
     InvalidDepth,
+}
+
+/// The first files of a list, with a count of the rest.
+fn preview(files: &[String]) -> String {
+    const LIMIT: usize = 5;
+    let shown = files.iter().take(LIMIT).map(String::as_str).collect::<Vec<_>>().join(", ");
+    match files.len().saturating_sub(LIMIT) {
+        0 => shown,
+        rest => format!("{shown} and {rest} more"),
+    }
 }
 
 /// A loaded catalog file.

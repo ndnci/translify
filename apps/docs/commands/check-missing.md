@@ -29,7 +29,8 @@ Keys are found with `extraction.translation_functions` and
 `extraction.namespace_functions` (see
 [Configuration](/guide/configuration#extraction)). With one directory per
 language, every file of a language counts: `messages/fr/auth.json` and
-`messages/fr/home.json` are one catalog.
+`messages/fr/home.json` are one catalog. So are
+[catalogs of different applications](/guide/configuration#several-catalogs-in-one-project).
 
 ## Options
 

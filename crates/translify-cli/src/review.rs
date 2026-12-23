@@ -3,6 +3,7 @@
 //! one by one; `--yes` accepts them all; elsewhere, such as CI, only the report is shown and the
 //! command fails when a translation scores below the threshold.
 
+use std::collections::BTreeSet;
 use std::io::{self, BufRead, IsTerminal};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -110,6 +111,10 @@ pub fn run(
         return Ok(ExitCode::SUCCESS);
     }
 
+    if let Some(message) = conflicts_message(&files) {
+        report::warning(message);
+    }
+
     let mut options = ReviewOptions::from_config(&project.config.ai, default_language);
     options.languages.clone_from(&args.languages);
     options.keys.clone_from(&args.keys);
@@ -190,6 +195,23 @@ pub fn run(
         report::info("No translation changed");
     }
     Ok(if !interactive && !args.yes && below > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS })
+}
+
+/// What a review misses in a project with several catalogs: it reads all the files of a language
+/// as one, so of a key with different texts in two of them, only the last one is reviewed.
+/// `None` when no key is in that case.
+pub fn conflicts_message(files: &[CatalogFile]) -> Option<String> {
+    let conflicts = catalog::key_conflicts(files);
+    let first = conflicts.first()?;
+    let keys: BTreeSet<&str> = conflicts.iter().map(|conflict| conflict.key.as_str()).collect();
+    Some(format!(
+        "{} different texts in several files of a language, such as {} in {}. A review reads the files of a language as one catalog: \
+         only the last text of each is reviewed, and compared with the last source text. Give each application its own \
+         .translify/config.yml to review them all",
+        if keys.len() == 1 { "1 key has".to_owned() } else { format!("{} keys have", keys.len()) },
+        first.key,
+        first.files.join(", ")
+    ))
 }
 
 /// The catalog changes of the accepted suggestions: each key is written to the file of its

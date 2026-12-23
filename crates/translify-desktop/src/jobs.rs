@@ -3,7 +3,6 @@
 //! translations, with progress, cancelling and writing kept apart from the window. The runs
 //! are blocking: the interface starts them on a thread of their own.
 
-use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,9 +10,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use anyhow::Context as _;
 use indexmap::IndexMap;
 use translify_ai::review::{self, Issue, ReviewCache, ReviewOptions, ReviewProgress, ReviewReport, Suggestion};
-use translify_ai::{Chat, ChatRequest, ChatResponse, Error, FileProgress, Progress, TranslateJob, TranslateOptions, reference_signature};
+use translify_ai::{Chat, ChatRequest, ChatResponse, Error, FileProgress, Progress, TranslateJob, TranslateOptions};
 use translify_config::Ai;
-use translify_core::catalog::{self, CatalogFile, Plan};
+use translify_core::catalog::{self, CatalogFile, Plan, References};
 
 /// The provider, the model, and whether the API key is there.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,25 +66,18 @@ impl Chat for Cancellable<'_> {
 }
 
 /// The files to translate into `languages`: each one's keys missing or empty, with the source
-/// text of the default language's matching file, as `translify translate` pairs them.
-pub fn translate_jobs(files: &[CatalogFile], default_language: &str, languages: &[String]) -> Vec<TranslateJob> {
-    let references: Vec<&CatalogFile> = files.iter().filter(|file| file.language == default_language).collect();
-    let by_signature: HashMap<String, IndexMap<String, String>> =
-        references.iter().map(|file| (reference_signature(Path::new(&file.relative), &file.language), file.flat())).collect();
-    let merged = catalog::flatten(&catalog::merge(&references));
-    files
-        .iter()
-        .filter(|file| file.language != default_language && languages.contains(&file.language))
-        .map(|file| {
-            let reference = by_signature.get(&reference_signature(Path::new(&file.relative), &file.language)).unwrap_or(&merged);
-            TranslateJob {
-                language: file.language.clone(),
-                file: file.relative.clone(),
-                entries: translify_ai::entries_to_translate(reference, &file.flat(), true),
-            }
-        })
-        .filter(|job| !job.entries.is_empty())
-        .collect()
+/// text of the default language's matching file, as `translify translate` pairs them. An error
+/// when a file has no source that can be told.
+pub fn translate_jobs(files: &[CatalogFile], default_language: &str, languages: &[String]) -> Result<Vec<TranslateJob>, catalog::Error> {
+    let references = References::new(files, default_language);
+    let mut jobs = Vec::new();
+    for file in files.iter().filter(|file| file.language != default_language && languages.contains(&file.language)) {
+        let entries = translify_ai::entries_to_translate(&references.of(file)?, &file.flat(), true);
+        if !entries.is_empty() {
+            jobs.push(TranslateJob { language: file.language.clone(), file: file.relative.clone(), entries });
+        }
+    }
+    Ok(jobs)
 }
 
 /// How a translation run goes, shared with the interface.
@@ -170,8 +162,8 @@ pub fn write(root: &Path, relative: &str, translations: &IndexMap<String, String
 pub struct ReviewState {
     /// The latest progress of each language reviewed so far.
     pub languages: Vec<ReviewProgress>,
-    /// A problem that did not stop the review.
-    pub warning: Option<String>,
+    /// Problems that did not stop the review.
+    pub warnings: Vec<String>,
     /// The end: the report, or why it stopped.
     pub finished: Option<Result<ReviewReport, String>>,
 }
@@ -188,6 +180,9 @@ pub fn review(
     state: &Mutex<ReviewState>,
 ) {
     let chat = Cancellable::new(chat, cancel);
+    if let (Some(message), Ok(mut state)) = (translify_cli::review::conflicts_message(files), state.lock()) {
+        state.warnings.push(format!("{message}."));
+    }
     let source = catalog::language_flat(files, &options.source_language);
     let targets: IndexMap<String, IndexMap<String, String>> = catalog::by_language(files)
         .into_iter()
@@ -207,7 +202,7 @@ pub fn review(
     let saved = cache.save();
     if let Ok(mut state) = state.lock() {
         if let Err(error) = saved {
-            state.warning = Some(format!("The review cache was not saved: {error}"));
+            state.warnings.push(format!("The review cache was not saved: {error}"));
         }
         state.finished = Some(result.map_err(|error| error.to_string()));
     }
@@ -315,7 +310,7 @@ mod tests {
     fn translates_the_missing_keys_and_writes_each_file() {
         let dir = sample();
         let workspace = Workspace::load(dir.path());
-        let jobs = translate_jobs(&workspace.files, "en", &["fr".into(), "de".into()]);
+        let jobs = translate_jobs(&workspace.files, "en", &["fr".into(), "de".into()]).unwrap();
         assert_eq!(
             jobs.iter().map(|job| (job.file.as_str(), job.entries.len())).collect::<Vec<_>>(),
             [("messages/de.json", 2), ("messages/fr.json", 1)]
@@ -329,14 +324,76 @@ mod tests {
         assert!(state.files.iter().all(|file| file.translated_keys == file.total_keys));
         let french = std::fs::read_to_string(dir.path().join("messages/fr.json")).unwrap();
         assert_eq!(french, "{\n  \"a\": \"Bonjour\",\n  \"b\": \"BYE\"\n}\n");
-        assert!(translate_jobs(&Workspace::load(dir.path()).files, "en", &["fr".into()]).is_empty());
+        assert!(translate_jobs(&Workspace::load(dir.path()).files, "en", &["fr".into()]).unwrap().is_empty());
+    }
+
+    /// The file and the keys of each job of French.
+    fn french_jobs(files: &[(&str, &str)]) -> Vec<(String, Vec<String>)> {
+        let mut project_files =
+            vec![(".translify/config.yml", "translations:\n  files: ['messages/**/*.json', 'apps/*/messages/**/*.json']\n")];
+        project_files.extend_from_slice(files);
+        let dir = project(&project_files);
+        translate_jobs(&Workspace::load(dir.path()).files, "en", &["fr".into()])
+            .unwrap()
+            .into_iter()
+            .map(|job| (job.file, job.entries.into_keys().collect()))
+            .collect()
+    }
+
+    #[test]
+    fn gives_each_catalog_the_keys_of_its_own_folder() {
+        let jobs = french_jobs(&[
+            ("messages/extension/en.json", r#"{"pair":{"title":"Pair"}}"#),
+            ("messages/extension/fr.json", "{}"),
+            ("messages/mobile/en.json", r#"{"scan":"Scan","help":"Help"}"#),
+            ("messages/mobile/fr.json", "{}"),
+            ("messages/web/en.json", r#"{"a":"A","b":"B","c":"C"}"#),
+            ("messages/web/fr.json", "{}"),
+        ]);
+        let keys = |keys: &[&str]| keys.iter().map(|key| (*key).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            jobs,
+            [
+                ("messages/extension/fr.json".to_owned(), keys(&["pair.title"])),
+                ("messages/mobile/fr.json".to_owned(), keys(&["scan", "help"])),
+                ("messages/web/fr.json".to_owned(), keys(&["a", "b", "c"])),
+            ]
+        );
+
+        let jobs = french_jobs(&[
+            ("apps/api/messages/en/common.json", r#"{"x":"X","y":"Y"}"#),
+            ("apps/api/messages/fr/common.json", "{}"),
+            ("apps/web/messages/en/common.json", r#"{"title":"Home"}"#),
+            ("apps/web/messages/fr/common.json", "{}"),
+        ]);
+        assert_eq!(
+            jobs,
+            [
+                ("apps/api/messages/fr/common.json".to_owned(), keys(&["x", "y"])),
+                ("apps/web/messages/fr/common.json".to_owned(), keys(&["title"])),
+            ]
+        );
+    }
+
+    #[test]
+    fn names_the_files_when_a_source_cannot_be_told() {
+        let dir = project(&[
+            ("messages/admin/fr.json", "{}"),
+            ("messages/mobile/en.json", "{\"a\":\"A\"}"),
+            ("messages/web/en.json", "{\"b\":\"B\"}"),
+        ]);
+        let error = translate_jobs(&Workspace::load(dir.path()).files, "en", &["fr".into()]).unwrap_err().to_string();
+        assert!(
+            ["messages/admin/fr.json", "messages/mobile/en.json", "messages/web/en.json"].iter().all(|path| error.contains(path)),
+            "{error}"
+        );
     }
 
     #[test]
     fn cancelling_stops_before_the_next_request() {
         let dir = sample();
         let workspace = Workspace::load(dir.path());
-        let jobs = translate_jobs(&workspace.files, "en", &["fr".into(), "de".into()]);
+        let jobs = translate_jobs(&workspace.files, "en", &["fr".into(), "de".into()]).unwrap();
         let cancel = AtomicBool::new(true);
         let state = Mutex::new(TranslateState::default());
         let chat = shouting();
@@ -357,6 +414,7 @@ mod tests {
         let state = Mutex::new(ReviewState::default());
         review(dir.path(), &chat, &options, &workspace.files, &AtomicBool::new(false), &state);
         let state = state.into_inner().unwrap();
+        assert!(state.warnings.is_empty());
         assert_eq!(state.languages[0].total, 1);
         let report = state.finished.unwrap().unwrap();
         let mut proposals = proposals(&report);

@@ -1,6 +1,6 @@
 {
   "name": "@ndnci/translify",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Translation runtime for React, Next.js, Vue, Svelte, Angular and Solid, and the translify command: check, fix, translate and review catalogs",
   "keywords": [
     "i18n",

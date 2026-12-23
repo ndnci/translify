@@ -3,7 +3,6 @@
 //! keeping its formatting. Every batch is saved in a checkpoint, so that a failed run resumes
 //! where it stopped.
 
-use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead, IsTerminal};
 use std::path::Path;
@@ -15,9 +14,9 @@ use indexmap::IndexMap;
 use serde_json::json;
 use translify_ai::{
     CHECKPOINT_FILE, Chat, Checkpoint, Error as AiError, HttpChat, JobResult, Progress, TranslateJob, TranslateOptions, Usage,
-    entries_to_translate, reference_signature,
+    entries_to_translate,
 };
-use translify_core::catalog::{self, CatalogFile};
+use translify_core::catalog::{self, CatalogFile, References};
 
 use crate::project::{self, Project};
 use crate::prompt;
@@ -100,15 +99,12 @@ pub fn run<'c>(
         );
     }
 
-    let references: Vec<&CatalogFile> = files.iter().filter(|file| file.language == default_language).collect();
-    let by_signature: HashMap<String, IndexMap<String, String>> =
-        references.iter().map(|file| (reference_signature(Path::new(&file.relative), &file.language), file.flat())).collect();
-    let merged_reference = catalog::flatten(&catalog::merge(&references));
+    let references = References::new(&files, default_language);
     let mut jobs = Vec::new();
     let mut plan = Vec::new();
     for file in targets {
-        let reference = by_signature.get(&reference_signature(Path::new(&file.relative), &file.language)).unwrap_or(&merged_reference);
-        let entries = entries_to_translate(reference, &file.flat(), !args.all);
+        let reference = references.of(file)?;
+        let entries = entries_to_translate(&reference, &file.flat(), !args.all);
         plan.push(Target { file, reference_keys: reference.len() });
         jobs.push(TranslateJob { language: file.language.clone(), file: file.relative.clone(), entries });
     }
