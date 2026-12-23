@@ -55,8 +55,10 @@ jobs:
           # Static binaries: they run on every Linux distribution.
           - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
           - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
-          - { target: aarch64-apple-darwin, os: macos-15 }
-          - { target: x86_64-apple-darwin, os: macos-15 }
+          # Both macOS targets are built on Intel runners, often available when the arm64 ones are
+          # not. An Intel Mac cannot run the arm64 binary, so that one is only built.
+          - { target: aarch64-apple-darwin, os: macos-15-intel }
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
           - { target: x86_64-pc-windows-msvc, os: windows-2022 }
     runs-on: ${{ matrix.os }}
     env:
@@ -74,7 +76,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
       - run: cargo build --release --locked -p translify-cli --target "$TARGET"
       - name: The binary runs
-        if: matrix.target != 'x86_64-apple-darwin'
+        if: matrix.target != 'aarch64-apple-darwin'
         run: '"target/$TARGET/release/translify" --version'
       - run: packaging/archive.sh "$VERSION" "$TARGET"
       - uses: actions/upload-artifact@v7
@@ -96,8 +98,8 @@ jobs:
           # Ubuntu 22.04).
           - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm }
-          - { target: aarch64-apple-darwin, os: macos-15 }
-          - { target: x86_64-apple-darwin, os: macos-15 }
+          - { target: aarch64-apple-darwin, os: macos-15-intel }
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
           - { target: x86_64-pc-windows-msvc, os: windows-2022 }
     runs-on: ${{ matrix.os }}
     env:
@@ -118,7 +120,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
       - run: cargo build --release --locked -p translify-desktop --target "$TARGET"
       - name: The binary runs
-        if: matrix.target != 'x86_64-apple-darwin' && runner.os != 'Windows'
+        if: matrix.target != 'aarch64-apple-darwin' && runner.os != 'Windows'
         run: '"target/$TARGET/release/translify-desktop" --version'
       - run: packaging/archive.sh "$VERSION" "$TARGET" desktop
       - uses: actions/upload-artifact@v7
