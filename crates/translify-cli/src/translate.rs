@@ -7,6 +7,7 @@ use std::fs;
 use std::io::{self, BufRead, IsTerminal};
 use std::path::Path;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use anstream::{eprint, eprintln, println};
 use anyhow::{Context, bail};
@@ -52,7 +53,7 @@ pub struct TranslateArgs {
 pub fn translate(start: &Path, config: Option<&Path>, args: &TranslateArgs) -> anyhow::Result<ExitCode> {
     let project = project::open(start, config)?;
     let connect = || -> Result<Box<dyn Chat>, AiError> {
-        let chat = HttpChat::from_config(&project.root, &project.config.ai)?;
+        let chat: HttpChat = project.chat()?;
         chat.check()?;
         Ok(Box::new(chat))
     };
@@ -298,18 +299,24 @@ fn write(files: &[CatalogFile], result: &JobResult) -> anyhow::Result<bool> {
     Ok(true)
 }
 
-/// Progress on standard error. In a terminal, one line is rewritten as batches complete and,
-/// with details, each finished file gets its own line; elsewhere, a line per finished file.
+/// How often the number of keys translated is written outside a terminal.
+const PROGRESS_INTERVAL: Duration = Duration::from_secs(30);
+
+/// Progress on standard error. In a terminal, one line is rewritten as batches complete;
+/// elsewhere, a line now and then tells how many keys are done. With details, each finished
+/// file gets its own line.
 struct ProgressView {
     terminal: bool,
     details: bool,
     files: IndexMap<String, (usize, usize)>,
     open_line: bool,
+    /// When the last line of progress was written outside a terminal.
+    told: Instant,
 }
 
 impl ProgressView {
     fn new(terminal: bool, details: bool) -> Self {
-        Self { terminal, details, files: IndexMap::new(), open_line: false }
+        Self { terminal, details, files: IndexMap::new(), open_line: false, told: Instant::now() }
     }
 
     fn show(&mut self, event: &Progress<'_>) {
@@ -345,6 +352,8 @@ impl ProgressView {
                     };
                     eprint!("\r\x1b[2K{INFO}Translating{INFO:#} {done}/{total}{current}");
                     self.open_line = true;
+                } else if let Some(line) = self.line_due(Instant::now()) {
+                    eprintln!("{line}");
                 }
             }
             Progress::FileComplete { file, .. } => {
@@ -366,6 +375,16 @@ impl ProgressView {
         }
     }
 
+    /// The line of progress to write outside a terminal, once per [`PROGRESS_INTERVAL`].
+    fn line_due(&mut self, now: Instant) -> Option<String> {
+        if now.saturating_duration_since(self.told) < PROGRESS_INTERVAL {
+            return None;
+        }
+        self.told = now;
+        let (done, total) = self.totals();
+        Some(format!("{INFO}Translating{INFO:#} {done}/{total} keys"))
+    }
+
     fn totals(&self) -> (usize, usize) {
         self.files.values().fold((0, 0), |(done, total), (file_done, file_total)| (done + file_done, total + file_total))
     }
@@ -383,4 +402,22 @@ fn bar(done: usize, total: usize) -> String {
     const WIDTH: usize = 24;
     let filled = (done.min(total) * WIDTH + total / 2).checked_div(total).unwrap_or(WIDTH);
     format!("[{SUCCESS}{}{SUCCESS:#}{DIM}{}{DIM:#}]", "#".repeat(filled), "-".repeat(WIDTH - filled))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tells_the_progress_now_and_then_outside_a_terminal() {
+        let mut view = ProgressView::new(false, false);
+        view.files.insert("messages/fr.json".into(), (50, 200));
+        view.files.insert("messages/de.json".into(), (0, 200));
+        let start = view.told;
+        assert_eq!(view.line_due(start + Duration::from_secs(29)), None);
+        let line = view.line_due(start + Duration::from_secs(31)).unwrap();
+        assert_eq!(anstream::adapter::strip_str(&line).to_string(), "Translating 50/400 keys");
+        assert_eq!(view.line_due(start + Duration::from_secs(60)), None, "counted from the last line");
+        assert!(view.line_due(start + Duration::from_secs(61)).is_some());
+    }
 }

@@ -211,7 +211,10 @@ impl Studio {
 
         let batch = match &self.chat {
             Some(chat) => translate_batch(chat.as_ref(), &options, &input.target_language, &entries)?,
-            None => translate_batch(&HttpChat::from_config(&self.root, &self.ai)?, &options, &input.target_language, &entries)?,
+            None => {
+                let chat = HttpChat::from_config(&self.root, &self.ai)?.on_retry(crate::report::retry);
+                translate_batch(&chat, &options, &input.target_language, &entries)?
+            }
         };
         Ok(TranslateResult {
             translations: entries.keys().map(|key| batch.translations.get(key).cloned().unwrap_or_default()).collect(),

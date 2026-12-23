@@ -95,6 +95,7 @@ ai:
   verify: false
   # verify_model: gpt-5.6-luna   (default: model)
   values_only: false
+  request_timeout: 180
 ```
 
 ## `source`
@@ -249,19 +250,36 @@ Files to leave out of hardcoded-text detection (`check-hardcoded`, `audit`,
 The provider and model used by [`translate`](/commands/translate),
 [`review`](/commands/review) and the [studio](/commands/studio).
 
-| Field          | Type                   | Default        | Description                                                     |
-| -------------- | ---------------------- | -------------- | --------------------------------------------------------------- |
-| `provider`     | `openai`, `openrouter` | `openai`       | The provider                                                    |
-| `model`        | string                 | `gpt-5.6-luna` | The model: an OpenAI model, or any slug of openrouter.ai/models |
-| `api_key_env`  | string                 | see below      | The environment variable that holds the API key                 |
-| `temperature`  | number, 0 to 2         | `0`            | Sampling temperature: 0 gives the most consistent translations  |
-| `batch_size`   | integer, 1 to 500      | `50`           | Keys sent in one `translate` request                            |
-| `verify`       | boolean                | `false`        | Ask a second pass to check and correct each translated batch    |
-| `verify_model` | string                 | `model`        | The model of that second pass                                   |
-| `values_only`  | boolean                | `false`        | Send only the source values, without their keys                 |
+| Field             | Type                   | Default        | Description                                                     |
+| ----------------- | ---------------------- | -------------- | --------------------------------------------------------------- |
+| `provider`        | `openai`, `openrouter` | `openai`       | The provider                                                    |
+| `model`           | string                 | `gpt-5.6-luna` | The model: an OpenAI model, or any slug of openrouter.ai/models |
+| `api_key_env`     | string                 | see below      | The environment variable that holds the API key                 |
+| `temperature`     | number, 0 to 2         | `0`            | Sampling temperature: 0 gives the most consistent translations  |
+| `batch_size`      | integer, 1 to 500      | `50`           | Keys sent in one `translate` request                            |
+| `verify`          | boolean                | `false`        | Ask a second pass to check and correct each translated batch    |
+| `verify_model`    | string                 | `model`        | The model of that second pass                                   |
+| `values_only`     | boolean                | `false`        | Send only the source values, without their keys                 |
+| `request_timeout` | integer, 1 to 1800     | `180`          | Seconds the provider has to finish answering one request        |
 
 For the lowest cost with OpenRouter, start with `provider: openrouter` and
 `model: deepseek/deepseek-v4-flash`. See [Choosing an AI model](./models).
+
+### Time limits
+
+`request_timeout` covers a whole request, from the connection to the last byte
+of the answer: a provider that keeps the connection open without answering does
+not extend it. A request that takes longer is made again, like one that fails
+because of the network, a rate limit or a server error: up to four times, and
+for no longer in all than three times `request_timeout`, or five minutes if that
+is longer. Each new attempt is announced with its reason.
+
+Raise it for a slow model, or reduce `batch_size` so that each answer is
+shorter. Two limits are fixed: 10 seconds to connect, and 20 seconds for the
+check of the provider that `translate` makes before it starts (a minute with its
+retries).
+
+The provider may bill a request that was given up and made again twice.
 
 ### The API key
 

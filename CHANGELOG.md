@@ -14,6 +14,13 @@ its GitHub release.
   `messages/web/en.json` and `messages/mobile/en.json`, or
   `apps/web/messages/en/common.json` and `apps/api/messages/en/common.json`.
   Each file is translated from the source beside it.
+- `ai.request_timeout` sets how many seconds the provider has to finish answering
+  a request, 180 by default.
+- Requests made again are announced on standard error with the reason, the number
+  of the retry and the wait, by `translate` (even with `--no-details`), `review`
+  and `studio`, and in the desktop application.
+- Outside a terminal, `translate` writes the number of keys done every 30 seconds
+  or so, even with `--no-details`.
 
 ### Bug Fixes
 
@@ -24,6 +31,15 @@ its GitHub release.
   source beside it and the project has several catalogs, instead of picking one.
 - `review` warns when a key has different texts in several files of a language:
   it reads the files of a language as one catalog and only sees the last text.
+- `translate`, `review` and the studio no longer seem to freeze when the provider
+  stops answering. A request could wait for 10 minutes, be made again four times
+  without a word, and take 50 minutes to fail. Connecting is now limited to 10
+  seconds, an attempt to `ai.request_timeout`, the check before a run to 20
+  seconds, and a request with its retries to three times `ai.request_timeout` (at
+  least 5 minutes). The error says what was awaited and what to do.
+- **Cancel** in the desktop application stops at once, even while a request is
+  waiting for an answer or about to be made again.
+- An error message never repeats the API key, whatever its format.
 
 ## 2.0.0
 

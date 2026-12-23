@@ -117,7 +117,8 @@
         "temperature": 0.0,
         "batch_size": 50,
         "verify": false,
-        "values_only": false
+        "values_only": false,
+        "request_timeout": 180
       }
     }
   },
@@ -646,6 +647,14 @@
           "description": "Send only the source values, without their keys.",
           "type": "boolean",
           "default": false
+        },
+        "request_timeout": {
+          "description": "Seconds the provider has to finish answering one request. After that the request is made\nagain; with its retries, it ends after three times as long, or five minutes if longer.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 1800,
+          "default": 180
         }
       },
       "additionalProperties": false

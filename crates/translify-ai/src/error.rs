@@ -1,6 +1,7 @@
 //! The errors of AI translation and review.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 /// Something that stopped a translation or a review.
 #[derive(Debug, thiserror::Error)]
@@ -32,6 +33,17 @@ pub enum Error {
         provider: &'static str,
         /// What went wrong.
         message: String,
+    },
+
+    /// The provider took too long.
+    #[error("{provider} did not {} within {}. {}", stage.action(), seconds(*limit), stage.advice())]
+    Timeout {
+        /// The provider's name.
+        provider: &'static str,
+        /// What was awaited.
+        stage: Stage,
+        /// How long it was awaited.
+        limit: Duration,
     },
 
     /// The provider answered without any message content.
@@ -120,13 +132,69 @@ pub enum Error {
     },
 }
 
+/// What was awaited from a provider that took too long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    /// The connection, through a proxy if there is one.
+    Connect,
+    /// The list of models, which checks the provider before a run.
+    Check,
+    /// The whole answer to a chat completion.
+    Answer,
+}
+
+impl Stage {
+    fn action(self) -> &'static str {
+        match self {
+            Self::Connect => "accept a connection",
+            Self::Check => "list its models",
+            Self::Answer => "finish answering",
+        }
+    }
+
+    fn advice(self) -> &'static str {
+        match self {
+            Self::Connect => "Check the network connection, and the proxy if there is one.",
+            Self::Check => "Check the network connection and the provider's status.",
+            Self::Answer => {
+                "Check the network connection and the provider's status. \
+                 If the model is only slow, raise ai.request_timeout or reduce ai.batch_size."
+            }
+        }
+    }
+}
+
+/// A duration as `180 s`, `1.5 s` or `250 ms`.
+pub(crate) fn seconds(duration: Duration) -> String {
+    match duration.as_millis() {
+        millis @ 0..1_000 => format!("{millis} ms"),
+        // Tenths, only when they matter.
+        millis if millis < 10_000 && millis % 1_000 >= 100 => format!("{}.{} s", millis / 1_000, millis % 1_000 / 100),
+        millis => format!("{} s", millis / 1_000),
+    }
+}
+
 impl Error {
-    /// Whether retrying the same request later may succeed: rate limits, server errors and
-    /// network failures.
+    /// What went wrong in one short line, without advice: the reason of a retry.
+    pub fn reason(&self) -> String {
+        let text = match self {
+            Self::Timeout { provider, stage, limit } => format!("{provider} did not {} within {}", stage.action(), seconds(*limit)),
+            Self::Transport { provider, message } => format!("could not reach {provider}: {message}"),
+            other => other.to_string(),
+        };
+        let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        match line.char_indices().nth(300) {
+            Some((end, _)) => format!("{}...", &line[..end]),
+            None => line,
+        }
+    }
+
+    /// Whether retrying the same request later may succeed: rate limits, server errors, network
+    /// failures and answers that take too long.
     pub fn is_transient(&self) -> bool {
         match self {
             Self::Http { status, .. } => *status == 408 || *status == 429 || *status >= 500,
-            Self::Transport { .. } => true,
+            Self::Transport { .. } | Self::Timeout { .. } => true,
             _ => false,
         }
     }
@@ -166,6 +234,28 @@ mod tests {
         assert!(preview(&values, 30).ends_with("k29, ...and 5 more"));
         let message = Error::IncompleteValues { expected: 4, received: None }.to_string();
         assert!(message.starts_with("Translation response was incomplete: expected 4 translated values, received none."));
+    }
+
+    #[test]
+    fn explains_timeouts_with_what_to_do() {
+        let timeout = |stage, limit| Error::Timeout { provider: "openrouter", stage, limit };
+        let answer = timeout(Stage::Answer, Duration::from_secs(180));
+        assert_eq!(answer.reason(), "openrouter did not finish answering within 180 s");
+        assert!(answer.to_string().contains("raise ai.request_timeout or reduce ai.batch_size"));
+        assert!(!timeout(Stage::Check, Duration::from_secs(20)).to_string().contains("ai.request_timeout"));
+        assert!(
+            timeout(Stage::Connect, Duration::from_secs(10))
+                .to_string()
+                .contains("within 10 s. Check the network connection, and the proxy")
+        );
+        assert_eq!([250, 1_500, 2_000, 176_994].map(|millis| seconds(Duration::from_millis(millis))), ["250 ms", "1.5 s", "2 s", "176 s"]);
+    }
+
+    #[test]
+    fn gives_reasons_on_one_line() {
+        let error = Error::Http { provider: "openai", status: 502, message: format!("<html>\n  <body>{}", "x".repeat(400)) };
+        assert!(error.reason().starts_with("openai answered HTTP 502: <html> <body>xxx"));
+        assert_eq!(error.reason().chars().count(), 303);
     }
 
     #[test]

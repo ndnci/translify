@@ -4,8 +4,8 @@
 //! are blocking: the interface starts them on a thread of their own.
 
 use std::path::Path;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use anyhow::Context as _;
 use indexmap::IndexMap;
@@ -41,7 +41,8 @@ impl Provider {
 }
 
 /// A chat that stops answering once the run is cancelled: the run then ends with
-/// [`Error::Cancelled`] at its next request, and what it already wrote stays.
+/// [`Error::Cancelled`] at its next request, and what it already wrote stays. [`connect`] ends
+/// the request in progress too.
 pub struct Cancellable<'a> {
     chat: &'a dyn Chat,
     cancel: &'a AtomicBool,
@@ -63,6 +64,23 @@ impl Chat for Cancellable<'_> {
         // An answer received after Cancel is dropped too: nothing more is written.
         if self.cancel.load(Ordering::Relaxed) { Err(Error::Cancelled) } else { Ok(response) }
     }
+}
+
+/// The state of a run that shows its retries.
+pub trait Retrying: Send + 'static {
+    /// Shows a request about to be made again.
+    fn retrying(&mut self, retry: String);
+}
+
+/// Ties `chat` to a run: setting `cancel` ends the request in progress, its waits and its
+/// retries, which are shown in `state`.
+pub fn connect<S: Retrying>(chat: translify_ai::HttpChat, cancel: &Arc<AtomicBool>, state: &Arc<Mutex<S>>) -> translify_ai::HttpChat {
+    let state = state.clone();
+    chat.with_cancel(cancel.clone()).on_retry(move |retry| {
+        if let Ok(mut state) = state.lock() {
+            state.retrying(retry.to_string());
+        }
+    })
 }
 
 /// The files to translate into `languages`: each one's keys missing or empty, with the source
@@ -89,12 +107,20 @@ pub struct TranslateState {
     pub written: Vec<String>,
     /// Files that could not be written, or keys left out.
     pub warnings: Vec<String>,
+    /// The request being made again, until an answer comes.
+    pub retry: Option<String>,
     /// The end: the number of keys translated, or why it stopped.
     pub finished: Option<Result<usize, String>>,
 }
 
+impl Retrying for TranslateState {
+    fn retrying(&mut self, retry: String) {
+        self.retry = Some(retry);
+    }
+}
+
 /// Translates `jobs` with `chat`, writing each catalog as soon as its last batch is translated.
-/// Progress goes to `state`; setting `cancel` stops the run at its next request.
+/// Progress goes to `state`; setting `cancel` stops the run, at once with a chat of [`connect`].
 pub fn translate(
     root: &Path,
     chat: &dyn Chat,
@@ -130,10 +156,14 @@ pub fn translate(
     };
     let result = translify_ai::translate(&chat, options, jobs, None, &mut on_progress);
     let finished = result.map(|results| results.iter().map(|result| result.translations.len()).sum()).map_err(|error| error.to_string());
-    update(&mut |state| state.finished = Some(finished.clone()));
+    update(&mut |state| {
+        state.retry = None;
+        state.finished = Some(finished.clone());
+    });
 }
 
 fn set_progress(state: &mut TranslateState, file: &FileProgress) {
+    state.retry = None;
     match state.files.iter_mut().find(|known| known.file == file.file) {
         Some(known) => *known = file.clone(),
         None => state.files.push(file.clone()),
@@ -166,6 +196,14 @@ pub struct ReviewState {
     pub warnings: Vec<String>,
     /// The end: the report, or why it stopped.
     pub finished: Option<Result<ReviewReport, String>>,
+    /// The request being made again, until an answer comes.
+    pub retry: Option<String>,
+}
+
+impl Retrying for ReviewState {
+    fn retrying(&mut self, retry: String) {
+        self.retry = Some(retry);
+    }
 }
 
 /// Reviews the translations of `options.languages` with `chat`, reusing and updating
@@ -192,6 +230,7 @@ pub fn review(
     let mut cache = ReviewCache::load(root);
     let result = review::review(&chat, options, &source, &targets, &mut cache, &mut |progress| {
         if let Ok(mut state) = state.lock() {
+            state.retry = None;
             match state.languages.iter_mut().find(|known| known.language == progress.language) {
                 Some(known) => *known = progress.clone(),
                 None => state.languages.push(progress.clone()),
@@ -205,6 +244,7 @@ pub fn review(
             state.warnings.push(format!("The review cache was not saved: {error}"));
         }
         state.finished = Some(result.map_err(|error| error.to_string()));
+        state.retry = None;
     }
 }
 
@@ -281,7 +321,10 @@ pub fn apply_plan(files: &[CatalogFile], proposals: &[Proposal]) -> anyhow::Resu
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
-    use translify_ai::testing::FakeChat;
+    use std::time::{Duration, Instant};
+
+    use translify_ai::testing::{FakeChat, FakeServer, Reply};
+    use translify_ai::{HttpChat, RetryPolicy};
 
     use super::*;
     use crate::workspace::Workspace;
@@ -401,6 +444,47 @@ mod tests {
         assert_eq!(state.into_inner().unwrap().finished, Some(Err("Cancelled.".into())));
         assert!(chat.requests().is_empty());
         assert_eq!(std::fs::read_to_string(dir.path().join("messages/fr.json")).unwrap(), "{\n  \"a\": \"Bonjour\"\n}\n");
+    }
+
+    #[test]
+    fn cancelling_ends_a_stalled_request_and_its_retries() {
+        let dir = sample();
+        let workspace = Workspace::load(dir.path());
+        let options = TranslateOptions::from_config(&workspace.config.ai, "en");
+        // An answer that never comes, then a provider that fails: cancelled during the wait
+        // for the answer, then for the next attempt.
+        for reply in [Reply::Silence, Reply::Http(503, "down".into())] {
+            let failing = reply != Reply::Silence;
+            let server = FakeServer::start(move |_, _| reply.clone()).unwrap();
+            let state = Arc::new(Mutex::new(TranslateState::default()));
+            let cancel = Arc::new(AtomicBool::new(false));
+            let retry = RetryPolicy { retries: 4, base_delay: Duration::from_secs(60), max_delay: Duration::from_secs(60) };
+            let chat = HttpChat::new(translify_config::Provider::OpenAi, "key").with_base_url(server.url()).with_retry(retry);
+            let chat = connect(chat, &cancel, &state);
+            let entries = [("b".to_owned(), "Bye".to_owned())].into();
+            let jobs = [TranslateJob { language: "fr".into(), file: "messages/fr.json".into(), entries }];
+            let (root, options) = (dir.path().to_path_buf(), options.clone());
+            let (thread_state, thread_cancel) = (state.clone(), cancel.clone());
+            let run = std::thread::spawn(move || translate(&root, &chat, &options, &jobs, &thread_cancel, &thread_state));
+
+            let start = Instant::now();
+            let waited = |done: &dyn Fn() -> bool| {
+                while !done() {
+                    assert!(start.elapsed() < Duration::from_secs(10), "still waiting");
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            };
+            waited(&|| if failing { state.lock().unwrap().retry.is_some() } else { server.requests() == 1 });
+            if failing {
+                let shown = state.lock().unwrap().retry.clone().unwrap();
+                assert_eq!(shown, "openai answered HTTP 503: down: trying again in 60 s (retry 1 of 4)");
+            }
+            cancel.store(true, Ordering::Relaxed);
+            waited(&|| run.is_finished());
+            let state = state.lock().unwrap();
+            assert_eq!((&state.finished, &state.retry), (&Some(Err("Cancelled.".into())), &None));
+            assert_eq!(server.requests(), 1, "no retry after Cancel");
+        }
     }
 
     #[test]
