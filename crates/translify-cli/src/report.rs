@@ -1,10 +1,12 @@
 //! Terminal output. Colors are dropped when the output is not a terminal or `NO_COLOR` is set.
 
 use std::fmt::Display;
+use std::io::{self, IsTerminal};
 use std::path::Path;
 
-use anstream::{eprintln, println};
+use anstream::{eprint, eprintln, println};
 use anstyle::{AnsiColor, Style};
+use translify_ai::Retry;
 
 pub const ERROR: Style = AnsiColor::Red.on_default().bold();
 pub const WARNING: Style = AnsiColor::Yellow.on_default().bold();
@@ -21,6 +23,16 @@ pub fn error(message: impl Display) {
 
 pub fn warning(message: impl Display) {
     eprintln!("{WARNING}warning{WARNING:#}: {message}");
+}
+
+/// A request to the AI provider about to be made again: always said, on a line of its own, so
+/// that a stalled provider never looks like a frozen command.
+pub fn retry(retry: &Retry) {
+    if io::stderr().is_terminal() {
+        // Replaces the progress line, drawn again with the next event.
+        eprint!("\r\x1b[2K");
+    }
+    warning(retry);
 }
 
 pub fn info(message: impl Display) {

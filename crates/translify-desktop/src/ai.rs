@@ -1,6 +1,6 @@
 //! The AI tab: the provider and model of the configuration, translating the missing keys, and
 //! reviewing the translations with suggestions to accept, edit or reject. Requests run on a
-//! thread of their own and can be cancelled; the window stays responsive.
+//! thread of their own and can be cancelled at any time; the window stays responsive.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -193,6 +193,7 @@ impl AiView {
         let root = workspace.root.clone();
         let state = Arc::new(Mutex::new(TranslateState::default()));
         let cancel = Arc::new(AtomicBool::new(false));
+        let chat = jobs::connect(chat, &cancel, &state);
         let (thread_state, thread_cancel) = (state.clone(), cancel.clone());
         std::thread::spawn(move || jobs::translate(&root, &chat, &options, &jobs, &thread_cancel, &thread_state));
         self.translated = None;
@@ -223,6 +224,7 @@ impl AiView {
         let (root, files) = (workspace.root.clone(), workspace.files.clone());
         let state = Arc::new(Mutex::new(ReviewState::default()));
         let cancel = Arc::new(AtomicBool::new(false));
+        let chat = jobs::connect(chat, &cancel, &state);
         let (thread_state, thread_cancel) = (state.clone(), cancel.clone());
         std::thread::spawn(move || jobs::review(&root, &chat, &options, &files, &thread_cancel, &thread_state));
         self.reviewed = None;
@@ -470,6 +472,7 @@ impl AiView {
                     )
                     .when(running, |el| el.child(self.cancel_button("cancel-translate", cx))),
             )
+            .children(progress.as_ref().and_then(|state| state.retry.clone()).map(|retry| retry_line("translate-retry", retry, theme)))
             .children(progress.map(|state| {
                 div().id("translate-progress").role(Role::List).aria_label("Translation progress").flex().flex_col().gap(rems(0.35)).children(state.files.iter().map(|file| {
                     let done = state.written.contains(&file.file);
@@ -484,7 +487,7 @@ impl AiView {
             .danger()
             .icon("close")
             .disabled(cancelling)
-            .description("Stop after the request in flight; what was written stays")
+            .description("Stop now; what was written stays")
             .on_click(cx.listener(|view, _, _, cx| {
                 if let Some(run) = &view.run {
                     run.cancel();
@@ -535,6 +538,7 @@ impl AiView {
                     )
                     .when(running, |el| el.child(self.cancel_button("cancel-review", cx))),
             )
+            .children(progress.as_ref().and_then(|state| state.retry.clone()).map(|retry| retry_line("review-retry", retry, theme)))
             .children(progress.map(|state| {
                 div().id("review-progress").role(Role::List).aria_label("Review progress").flex().flex_col().gap(rems(0.35)).children(state.languages.iter().map(|language| {
                     let note = if language.cached > 0 { format!("{} cached", language.cached) } else { String::new() };
@@ -694,6 +698,20 @@ fn field(label: &'static str, value: String, cx: &App) -> impl IntoElement + use
         .gap(rems(0.15))
         .child(ui::label(label, cx))
         .child(div().font_family(crate::assets::CODE_FONT).text_size(rems(size::BODY)).text_color(ui::theme(cx).text).child(value))
+}
+
+/// A request that failed and is being made again.
+fn retry_line(id: &'static str, retry: String, theme: &Theme) -> impl IntoElement + use<> {
+    div()
+        .id(id)
+        .role(Role::Status)
+        .flex()
+        .items_start()
+        .gap(rems(0.5))
+        .text_size(rems(size::SMALL))
+        .text_color(theme.warning.fg)
+        .child(icon("alert", 0.9, theme.warning.fg))
+        .child(div().flex_1().min_w(px(0.)).child(retry))
 }
 
 /// A line of progress: a language, a file or a note, a bar, and the count.

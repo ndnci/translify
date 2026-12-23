@@ -4,6 +4,7 @@ use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
+use translify_ai::{Error as AiError, HttpChat};
 use translify_config::{Config, legacy};
 use translify_core::catalog::{self, CatalogFile};
 use translify_core::extract::{self, Extraction};
@@ -22,6 +23,11 @@ pub struct Project {
 }
 
 impl Project {
+    /// The client of the configured AI provider, which reports its retries on standard error.
+    pub fn chat(&self) -> Result<HttpChat, AiError> {
+        Ok(HttpChat::from_config(&self.root, &self.config.ai)?.on_retry(report::retry))
+    }
+
     /// The project's catalogs.
     pub fn catalogs(&self) -> anyhow::Result<Vec<CatalogFile>> {
         Ok(catalog::load(&self.root, &self.config.translations)?)

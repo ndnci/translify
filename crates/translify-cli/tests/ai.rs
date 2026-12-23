@@ -7,14 +7,16 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use translify_ai::testing::FakeChat;
-use translify_ai::{CHECKPOINT_FILE, Chat, ChatRequest, Error};
+use translify_ai::testing::{FakeChat, FakeServer, Reply};
+use translify_ai::{CHECKPOINT_FILE, Chat, ChatRequest, Error, HttpChat, Limits, RetryPolicy};
 use translify_cli::project::{self, Project};
 use translify_cli::review::{self, ReviewArgs};
 use translify_cli::translate::{self, TranslateArgs};
+use translify_config::Provider;
 
 const CONFIG: &str = "translations:\n  default_language: en\n  files: [\"messages/**/*.json\"]\nai:\n  batch_size: 1\n";
 const EN: &str =
@@ -324,4 +326,35 @@ fn review_keeps_the_verdicts_paid_for_when_a_language_fails() {
 
     let unknown = ReviewArgs { languages: vec!["it".into()], ..ReviewArgs::default() };
     assert!(review::run(&project, &unknown, &reviewer(calls, None), None, false).is_err());
+}
+
+#[test]
+fn translate_ends_when_the_provider_stalls_and_resumes_after_its_last_batch() {
+    let (dir, project) = setup(&[]);
+    let answer = |body: &Value| {
+        let prompt = body["messages"][1]["content"].as_str().unwrap_or_default();
+        let entries: Value = serde_json::from_str(&prompt[prompt.find("\n\n").unwrap_or_default()..]).unwrap_or_default();
+        Reply::Completion(entries.to_string())
+    };
+    let run = |server: &FakeServer| {
+        let connect = || -> Result<Box<dyn Chat>, Error> {
+            let attempt = Duration::from_millis(400);
+            let limits = Limits { answer: attempt, answer_total: attempt * 5, ..Limits::default() };
+            let retry = RetryPolicy { retries: 1, base_delay: Duration::from_millis(5), max_delay: Duration::from_millis(5) };
+            Ok(Box::new(HttpChat::new(Provider::OpenRouter, "key").with_base_url(server.url()).with_limits(limits).with_retry(retry)))
+        };
+        translate::run(&project, &TranslateArgs { no_details: true, ..TranslateArgs::default() }, &connect, None).unwrap()
+    };
+
+    let stalling = FakeServer::start(move |number, body| if number == 1 { answer(body) } else { Reply::Silence }).unwrap();
+    let start = Instant::now();
+    assert_eq!(run(&stalling), ExitCode::FAILURE);
+    assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
+    assert_eq!(stalling.requests(), 3, "a batch, then one tried twice");
+    assert!(dir.path().join(CHECKPOINT_FILE).exists());
+
+    let answering = FakeServer::start(move |_, body| answer(body)).unwrap();
+    assert_eq!(run(&answering), ExitCode::SUCCESS);
+    assert_eq!(answering.requests(), 1, "the finished batch is not translated again");
+    assert!(read(dir.path(), "messages/fr.json").contains("\"nav\": \"Home\""));
 }

@@ -102,8 +102,10 @@ once more.
   each one, or accept them all, then **Apply** writes the accepted ones.
   Verdicts are kept in `.translify/review.json`.
 
-Requests run in the background: the window stays responsive, and **Cancel**
-stops a run after the request in flight. What was written stays.
+Requests run in the background: the window stays responsive. A request that
+fails and is [made again](/guide/configuration#time-limits) is shown with its
+reason. **Cancel** stops a run at once, even while a request is waiting for its
+answer, which the provider may still bill. What was written stays.
 
 ## Settings
 

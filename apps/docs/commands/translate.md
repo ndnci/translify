@@ -63,12 +63,29 @@ tell which catalog the file translates: create its source, or exclude it with a
 
 By default, `translate` shows the progress of each file of each language, with
 counts such as `(126/2396)`; `--no-details` shows only the overall progress.
-When the provider reports usage, the tokens are printed at the end, and with
-OpenRouter the cost in USD.
+Outside a terminal, such as in CI, the number of keys done is written every 30
+seconds or so. When the provider reports usage, the tokens are printed at the
+end, and with OpenRouter the cost in USD.
 
 If the provider rejects a request, the error shows the HTTP status, the
 provider's code and message, and what to change (an unknown model, a quota, a
 response cut short by the token limit), never the API key.
+
+## When the provider is slow or stops answering
+
+A request that gets no complete answer within
+[`ai.request_timeout`](/guide/configuration#time-limits) (180 seconds by
+default), or that fails because of the network, a rate limit or a server error,
+is made again. Each new attempt is announced on standard error, even with
+`--no-details` and outside a terminal:
+
+```text
+warning: openrouter did not finish answering within 180 s: trying again in 1 s (retry 1 of 4)
+```
+
+When the attempts run out, or after three times `ai.request_timeout` (at least
+five minutes), the command stops with an error and exits with `1`. The finished
+batches are kept, and `ai.request_timeout` can be changed before resuming.
 
 ## Resuming
 
@@ -107,12 +124,13 @@ ai:
   values_only: true
 ```
 
-| Setting        | Description                                                                     |
-| -------------- | ------------------------------------------------------------------------------- |
-| `batch_size`   | Keys per request (1 to 500)                                                     |
-| `verify`       | A second pass checks and corrects each translated batch                         |
-| `verify_model` | The model of that pass (default: `model`)                                       |
-| `values_only`  | Send only the source values, without their keys, and match the answers by order |
+| Setting           | Description                                                                     |
+| ----------------- | ------------------------------------------------------------------------------- |
+| `batch_size`      | Keys per request (1 to 500)                                                     |
+| `verify`          | A second pass checks and corrects each translated batch                         |
+| `verify_model`    | The model of that pass (default: `model`)                                       |
+| `values_only`     | Send only the source values, without their keys, and match the answers by order |
+| `request_timeout` | Seconds the provider has to finish answering a request (default: 180)           |
 
 See [Choosing an AI model](/guide/models) and the [OpenAI](/providers/openai)
 and [OpenRouter](/providers/openrouter) pages. To check translations that

@@ -15,7 +15,9 @@ translify review --yes                # accept every suggestion
 ```
 
 It needs the provider's API key, like [`translate`](./translate): see
-[The API key](/guide/configuration#the-api-key).
+[The API key](/guide/configuration#the-api-key). Requests have the same
+[time limits](/guide/configuration#time-limits), and their retries are
+announced.
 
 ## What it checks
 

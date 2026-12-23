@@ -12,7 +12,7 @@ use anstream::{eprint, eprintln, println};
 use anyhow::bail;
 use indexmap::IndexMap;
 use translify_ai::review::{self, DEFAULT_MIN_SCORE, ReviewCache, ReviewOptions, ReviewProgress, ReviewReport, Suggestion};
-use translify_ai::{Chat, Error as AiError, HttpChat};
+use translify_ai::{Chat, Error as AiError};
 use translify_core::catalog::{self, CatalogFile, FileWrite, Plan};
 
 use crate::project::{self, Project};
@@ -74,7 +74,7 @@ impl Default for ReviewArgs {
 /// `review` on the project of `start`, with the configured provider.
 pub fn review(start: &Path, config: Option<&Path>, args: &ReviewArgs, verbose: bool) -> anyhow::Result<ExitCode> {
     let project = project::open(start, config)?;
-    let chat = HttpChat::from_config(&project.root, &project.config.ai)?;
+    let chat = project.chat()?;
     let interactive = io::stdin().is_terminal() && io::stderr().is_terminal();
     let mut stdin = io::stdin().lock();
     let input: Option<&mut dyn BufRead> = if interactive { Some(&mut stdin) } else { None };

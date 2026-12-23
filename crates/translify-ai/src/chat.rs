@@ -1,16 +1,20 @@
 //! The transport: chat completions over HTTP with OpenAI or OpenRouter, behind the [`Chat`]
 //! trait so that tests use a fake.
 
+use std::fmt;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use translify_config::{Ai, Provider, env};
 
-use crate::Error;
+use crate::error::{Error, Stage, seconds};
 
 /// A chat completion to request.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -135,25 +139,104 @@ impl RetryPolicy {
     }
 }
 
-/// Runs `send` until it succeeds, fails with a lasting error, or the retries run out.
-/// `send` returns the error and the server's `Retry-After`, if any; `sleep` waits.
-pub(crate) fn with_retries<T>(
-    policy: &RetryPolicy,
-    mut sleep: impl FnMut(Duration),
-    mut send: impl FnMut() -> Result<T, (Error, Option<Duration>)>,
-) -> Result<T, Error> {
-    let mut attempt = 0;
-    loop {
-        match send() {
-            Ok(value) => return Ok(value),
-            Err((error, retry_after)) if error.is_transient() && attempt < policy.retries => {
-                sleep(policy.delay(attempt, retry_after));
-                attempt += 1;
-            }
-            Err((error, _)) => return Err(error),
+/// How long requests may take. Each limit covers everything from the connection to the last byte
+/// of the answer: bytes that keep arriving do not extend it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// Connecting to the provider, or to the proxy.
+    pub connect: Duration,
+    /// One attempt at a chat completion.
+    pub answer: Duration,
+    /// A chat completion, retries and the waits between them included.
+    pub answer_total: Duration,
+    /// One attempt at checking the provider.
+    pub check: Duration,
+    /// Checking the provider, retries and waits included.
+    pub check_total: Duration,
+}
+
+impl Limits {
+    /// The limits for answers that take up to `answer`: a request ends after three times as
+    /// long, and never before five minutes so that rate limits have the time to pass.
+    pub fn for_answers_within(answer: Duration) -> Self {
+        Self {
+            connect: Duration::from_secs(10),
+            answer,
+            answer_total: answer.saturating_mul(3).max(Duration::from_secs(300)),
+            check: Duration::from_secs(20),
+            check_total: Duration::from_secs(60),
         }
     }
 }
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self::for_answers_within(Duration::from_secs(Ai::default().request_timeout.into()))
+    }
+}
+
+/// A failed attempt about to be made again. Displayed on one line, without the API key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Retry {
+    /// Why the attempt failed.
+    pub reason: String,
+    /// The number of this retry, from 1.
+    pub attempt: u32,
+    /// The most retries of a request.
+    pub retries: u32,
+    /// The wait before it.
+    pub delay: Duration,
+}
+
+impl fmt::Display for Retry {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { reason, attempt, retries, delay } = self;
+        write!(formatter, "{reason}: trying again in {} (retry {attempt} of {retries})", seconds(*delay))
+    }
+}
+
+/// How long one attempt, and all of them, may take.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Budget {
+    pub attempt: Duration,
+    pub total: Duration,
+}
+
+/// Runs `send` until it succeeds, fails with a lasting error, or the retries or the time run
+/// out. `send` gets the time it has, and returns the error and the server's `Retry-After`, if
+/// any; `wait` announces a retry and waits for it, or stops everything with an error.
+pub(crate) fn with_retries<T>(
+    policy: &RetryPolicy,
+    budget: Budget,
+    mut wait: impl FnMut(&Retry) -> Result<(), Error>,
+    mut send: impl FnMut(Duration) -> Result<T, (Error, Option<Duration>)>,
+) -> Result<T, Error> {
+    let start = Instant::now();
+    let mut attempt = 0;
+    loop {
+        let left = budget.total.saturating_sub(start.elapsed());
+        let (error, retry_after) = match send(left.min(budget.attempt)) {
+            Ok(value) => return Ok(value),
+            Err(failure) => failure,
+        };
+        if !error.is_transient() || attempt == policy.retries {
+            return Err(error);
+        }
+        let delay = policy.delay(attempt, retry_after);
+        // An attempt with too little time left would fail for that alone, and hide this error.
+        if start.elapsed() + delay + budget.attempt / 4 > budget.total {
+            return Err(error);
+        }
+        attempt += 1;
+        wait(&Retry { reason: error.reason(), attempt, retries: policy.retries, delay })?;
+    }
+}
+
+/// How often a cancellable wait looks at its flag.
+const CANCEL_POLL: Duration = Duration::from_millis(50);
+
+/// What is told about each retry.
+type OnRetry = Arc<dyn Fn(&Retry) + Send + Sync>;
 
 /// The chat completions API of OpenAI or OpenRouter, over HTTPS.
 #[derive(Clone)]
@@ -163,16 +246,21 @@ pub struct HttpChat {
     base_url: String,
     agent: ureq::Agent,
     retry: RetryPolicy,
+    limits: Limits,
+    on_retry: Option<OnRetry>,
+    cancel: Option<Arc<AtomicBool>>,
 }
 
 impl HttpChat {
     /// The client of the configured provider, with the API key read from the variable named
-    /// by `ai.key_variable()`, in the process environment or the `.env` files of `root`.
+    /// by `ai.key_variable()`, in the process environment or the `.env` files of `root`, and
+    /// `ai.request_timeout`.
     pub fn from_config(root: &Path, ai: &Ai) -> Result<Self, Error> {
         let variable = ai.key_variable();
         let api_key =
             env::var(root, variable).ok_or_else(|| Error::MissingApiKey { provider: ai.provider.name(), variable: variable.to_owned() })?;
-        Ok(Self::new(ai.provider, api_key))
+        let limits = Limits::for_answers_within(Duration::from_secs(ai.request_timeout.into()));
+        Ok(Self::new(ai.provider, api_key).with_limits(limits))
     }
 
     /// A client of `provider` with `api_key`.
@@ -181,17 +269,17 @@ impl HttpChat {
             Provider::OpenAi => "https://api.openai.com/v1",
             Provider::OpenRouter => "https://openrouter.ai/api/v1",
         };
-        let config = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_secs(600)))
-            .user_agent(concat!("translify/", env!("CARGO_PKG_VERSION")))
-            .build();
+        let config =
+            ureq::Agent::config_builder().http_status_as_error(false).user_agent(concat!("translify/", env!("CARGO_PKG_VERSION"))).build();
         Self {
             provider,
             api_key: api_key.into(),
             base_url: base_url.to_owned(),
             agent: ureq::Agent::new_with_config(config),
             retry: RetryPolicy::default(),
+            limits: Limits::default(),
+            on_retry: None,
+            cancel: None,
         }
     }
 
@@ -207,13 +295,100 @@ impl HttpChat {
         self
     }
 
+    /// Uses other time limits.
+    pub fn with_limits(mut self, limits: Limits) -> Self {
+        self.limits = limits;
+        self
+    }
+
+    /// Calls `on_retry` before waiting to make a failed attempt again.
+    pub fn on_retry(mut self, on_retry: impl Fn(&Retry) + Send + Sync + 'static) -> Self {
+        self.on_retry = Some(Arc::new(on_retry));
+        self
+    }
+
+    /// Ends the request in progress, its waits and its retries with [`Error::Cancelled`] once
+    /// `cancel` is set.
+    pub fn with_cancel(mut self, cancel: Arc<AtomicBool>) -> Self {
+        self.cancel = Some(cancel);
+        self
+    }
+
     /// Checks that the provider is reachable and accepts the key, by listing its models.
     pub fn check(&self) -> Result<(), Error> {
-        with_retries(&self.retry, thread::sleep, || {
-            let request = self.agent.get(format!("{}/models", self.base_url));
-            let response = self.authorize(request).call().map_err(|error| (self.transport(&error), None))?;
-            self.read(response).map(|_| ())
+        let budget = Budget { attempt: self.limits.check, total: self.limits.check_total };
+        self.send(budget, Stage::Check, |chat, limits| {
+            let request = chat.agent.get(format!("{}/models", chat.base_url)).config();
+            let request = request.timeout_connect(Some(limits.connect)).timeout_global(Some(limits.answer)).build();
+            chat.authorize(request).call()
         })
+        .map(|_| ())
+    }
+
+    /// Makes a request until it is answered, within `budget`. `call` makes one attempt, within
+    /// the `connect` and `answer` limits it is given, and returns the response.
+    fn send(
+        &self,
+        budget: Budget,
+        stage: Stage,
+        call: impl Fn(&Self, Limits) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> + Clone + Send + 'static,
+    ) -> Result<String, Error> {
+        let wait = |retry: &Retry| {
+            if let Some(on_retry) = &self.on_retry {
+                on_retry(retry);
+            }
+            self.sleep(retry.delay)
+        };
+        with_retries(&self.retry, budget, wait, |time| {
+            let limits = Limits { connect: self.limits.connect.min(time), answer: time, ..self.limits };
+            let (chat, call) = (self.clone(), call.clone());
+            self.cancellable(move || match call(&chat, limits) {
+                Ok(response) => chat.read(response, stage, limits),
+                Err(error) => Err((chat.failure(&error, stage, limits), None)),
+            })
+        })
+    }
+
+    /// Runs an attempt. When the client can be cancelled, it runs on a thread of its own, left
+    /// behind on Cancel: it ends at its time limit at the latest, and its answer is dropped.
+    fn cancellable<T: Send + 'static>(
+        &self,
+        attempt: impl FnOnce() -> Result<T, (Error, Option<Duration>)> + Send + 'static,
+    ) -> Result<T, (Error, Option<Duration>)> {
+        let Some(cancel) = &self.cancel else { return attempt() };
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || sender.send(attempt()));
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err((Error::Cancelled, None));
+            }
+            match receiver.recv_timeout(CANCEL_POLL) {
+                Ok(result) => return result,
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => {
+                    let message = "the request stopped unexpectedly".to_owned();
+                    return Err((Error::Transport { provider: self.provider.name(), message }, None));
+                }
+            }
+        }
+    }
+
+    /// Waits before a retry, unless the client is cancelled.
+    fn sleep(&self, delay: Duration) -> Result<(), Error> {
+        let Some(cancel) = &self.cancel else {
+            thread::sleep(delay);
+            return Ok(());
+        };
+        let end = Instant::now() + delay;
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(Error::Cancelled);
+            }
+            match end.saturating_duration_since(Instant::now()) {
+                Duration::ZERO => return Ok(()),
+                left => thread::sleep(left.min(CANCEL_POLL)),
+            }
+        }
     }
 
     fn authorize<B>(&self, request: ureq::RequestBuilder<B>) -> ureq::RequestBuilder<B> {
@@ -225,12 +400,28 @@ impl HttpChat {
         }
     }
 
-    fn transport(&self, error: &ureq::Error) -> Error {
-        Error::Transport { provider: self.provider.name(), message: redact(&error.to_string()) }
+    /// The error of an attempt that got no answer within `limits`, or none at all.
+    fn failure(&self, error: &ureq::Error, stage: Stage, limits: Limits) -> Error {
+        let provider = self.provider.name();
+        match error {
+            ureq::Error::Timeout(ureq::Timeout::Connect) => Error::Timeout { provider, stage: Stage::Connect, limit: limits.connect },
+            ureq::Error::Timeout(_) => Error::Timeout { provider, stage, limit: limits.answer },
+            error => Error::Transport { provider, message: self.hide_key(&redact(&error.to_string())) },
+        }
+    }
+
+    /// Hides this client's own key, whatever it looks like.
+    fn hide_key(&self, text: &str) -> String {
+        if self.api_key.is_empty() { text.to_owned() } else { text.replace(&self.api_key, "[redacted]") }
     }
 
     /// The body of a successful response, or the error with the server's `Retry-After`.
-    fn read(&self, mut response: ureq::http::Response<ureq::Body>) -> Result<String, (Error, Option<Duration>)> {
+    fn read(
+        &self,
+        mut response: ureq::http::Response<ureq::Body>,
+        stage: Stage,
+        limits: Limits,
+    ) -> Result<String, (Error, Option<Duration>)> {
         let status = response.status().as_u16();
         let retry_after = response
             .headers()
@@ -238,23 +429,25 @@ impl HttpChat {
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.trim().parse::<u64>().ok())
             .map(Duration::from_secs);
-        let body = response.body_mut().read_to_string().map_err(|error| (self.transport(&error), None))?;
+        let body = response.body_mut().read_to_string().map_err(|error| (self.failure(&error, stage, limits), None))?;
         if (200..300).contains(&status) {
             Ok(body)
         } else {
-            Err((Error::Http { provider: self.provider.name(), status, message: provider_message(&body) }, retry_after))
+            let message = self.hide_key(&provider_message(&body));
+            Err((Error::Http { provider: self.provider.name(), status, message }, retry_after))
         }
     }
 }
 
-impl std::fmt::Debug for HttpChat {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Debug for HttpChat {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("HttpChat")
             .field("provider", &self.provider)
             .field("api_key", &"[redacted]")
             .field("base_url", &self.base_url)
             .field("retry", &self.retry)
+            .field("limits", &self.limits)
             .finish_non_exhaustive()
     }
 }
@@ -273,10 +466,12 @@ impl Chat for HttpChat {
             // Puts the cost in `usage`.
             body["usage"] = json!({ "include": true });
         }
-        let text = with_retries(&self.retry, thread::sleep, || {
-            let request = self.agent.post(format!("{}/chat/completions", self.base_url)).header("Accept", "application/json");
-            let response = self.authorize(request).send_json(&body).map_err(|error| (self.transport(&error), None))?;
-            self.read(response)
+        let budget = Budget { attempt: self.limits.answer, total: self.limits.answer_total };
+        let body = Arc::new(body);
+        let text = self.send(budget, Stage::Answer, move |chat, limits| {
+            let request = chat.agent.post(format!("{}/chat/completions", chat.base_url)).config();
+            let request = request.timeout_connect(Some(limits.connect)).timeout_global(Some(limits.answer)).build();
+            chat.authorize(request.header("Accept", "application/json")).send_json(&*body)
         })?;
         parse_completion(self.provider.name(), &text)
     }
@@ -363,6 +558,9 @@ mod tests {
         Error::Http { provider: "openai", status, message: String::new() }
     }
 
+    /// More time than a test needs.
+    const AMPLE: Budget = Budget { attempt: Duration::from_secs(60), total: Duration::from_secs(3_600) };
+
     #[test]
     fn retries_rate_limits_and_server_errors_with_backoff() {
         let policy = RetryPolicy { retries: 3, base_delay: Duration::from_millis(100), max_delay: Duration::from_secs(1) };
@@ -370,8 +568,12 @@ mod tests {
         let mut statuses = vec![429, 503, 500].into_iter();
         let result = with_retries(
             &policy,
-            |delay| sleeps.push(delay),
-            || match statuses.next() {
+            AMPLE,
+            |retry| {
+                sleeps.push(retry.delay);
+                Ok(())
+            },
+            |_| match statuses.next() {
                 Some(status) => Err((http(status), None)),
                 None => Ok("done"),
             },
@@ -387,8 +589,12 @@ mod tests {
         let mut calls = 0;
         let result: Result<(), Error> = with_retries(
             &policy,
-            |delay| sleeps.push(delay),
-            || {
+            AMPLE,
+            |retry| {
+                sleeps.push(retry.delay);
+                Ok(())
+            },
+            |_| {
                 calls += 1;
                 Err((http(429), Some(Duration::from_secs(30))))
             },
@@ -403,14 +609,39 @@ mod tests {
         let mut calls = 0;
         let result: Result<(), Error> = with_retries(
             &RetryPolicy::default(),
+            AMPLE,
             |_| panic!("no sleep"),
-            || {
+            |_| {
                 calls += 1;
                 Err((http(401), None))
             },
         );
         assert!(matches!(result, Err(Error::Http { status: 401, .. })));
         assert_eq!(calls, 1);
+    }
+
+    #[test]
+    fn does_not_wait_longer_than_the_time_left() {
+        // Retry-After asks for more than what is left: the rate limit is reported at once.
+        let budget = Budget { attempt: Duration::from_secs(10), total: Duration::from_secs(30) };
+        let result: Result<(), Error> = with_retries(
+            &RetryPolicy::default(),
+            budget,
+            |_| panic!("no sleep"),
+            |time| {
+                assert_eq!(time, Duration::from_secs(10));
+                Err((http(429), Some(Duration::from_secs(40))))
+            },
+        );
+        assert!(matches!(result, Err(Error::Http { status: 429, .. })));
+    }
+
+    #[test]
+    fn bounds_requests_from_the_configured_timeout() {
+        let limits = |seconds| Limits::for_answers_within(Duration::from_secs(seconds));
+        assert_eq!(Limits::default(), limits(180));
+        assert_eq!((limits(180).answer, limits(180).answer_total), (Duration::from_secs(180), Duration::from_secs(540)));
+        assert_eq!(limits(30).answer_total, Duration::from_secs(300));
     }
 
     #[test]

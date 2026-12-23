@@ -369,6 +369,10 @@ pub struct Ai {
     pub verify_model: Option<String>,
     /// Send only the source values, without their keys.
     pub values_only: bool,
+    /// Seconds the provider has to finish answering one request. After that the request is made
+    /// again; with its retries, it ends after three times as long, or five minutes if longer.
+    #[schemars(range(min = 1, max = 1800))]
+    pub request_timeout: u32,
 }
 
 impl Default for Ai {
@@ -382,6 +386,7 @@ impl Default for Ai {
             verify: false,
             verify_model: None,
             values_only: false,
+            request_timeout: 180,
         }
     }
 }

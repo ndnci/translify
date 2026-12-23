@@ -150,6 +150,9 @@ pub fn validate(config: &Config) -> Vec<Problem> {
     if !(1..=500).contains(&config.ai.batch_size) {
         fail("ai.batch_size", "must be between 1 and 500".into());
     }
+    if !(1..=1800).contains(&config.ai.request_timeout) {
+        fail("ai.request_timeout", "must be between 1 and 1800 seconds".into());
+    }
     if config.ai.model.trim().is_empty() {
         fail("ai.model", "must not be empty".into());
     }
@@ -230,13 +233,16 @@ mod tests {
 
     #[test]
     fn reports_every_value_out_of_range() {
-        let Err(Error::Invalid { problems, .. }) =
-            parse_text("ai:\n  batch_size: 0\n  temperature: 3\nextraction:\n  ignored_patterns: ['(']\nrouting:\n  locale_cookie: true\n")
-        else {
+        let Err(Error::Invalid { problems, .. }) = parse_text(
+            "ai:\n  batch_size: 0\n  request_timeout: 0\n  temperature: 3\nextraction:\n  ignored_patterns: ['(']\nrouting:\n  locale_cookie: true\n",
+        ) else {
             panic!("expected invalid values");
         };
         let paths: Vec<&str> = problems.iter().map(|problem| problem.path.as_str()).collect();
-        assert_eq!(paths, ["routing.locale_cookie", "extraction.ignored_patterns", "ai.temperature", "ai.batch_size"]);
+        assert_eq!(
+            paths,
+            ["routing.locale_cookie", "extraction.ignored_patterns", "ai.temperature", "ai.batch_size", "ai.request_timeout"]
+        );
     }
 
     #[test]
