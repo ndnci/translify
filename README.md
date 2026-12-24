@@ -287,6 +287,10 @@ optional peers: only the adapter an application imports is required.
 Contributions are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md) for
 guidelines.
 
+You can also support the work on
+[GitHub Sponsors](https://github.com/sponsors/ndnci): give once or every month
+to NDNCI, the organization that makes Translify.
+
 ---
 
 ## License
