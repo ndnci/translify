@@ -119,6 +119,12 @@ the configuration model, regenerate it with
 the **CI ok** check and is squash-merged by the maintainer. The PR title becomes
 the commit message, so write it as a Conventional Commit too.
 
+A pull request that changes only Markdown, `.github/FUNDING.yml` or the spelling
+dictionaries (`cspell.json`, `.cspell/`) skips the Node and Rust jobs: its
+spelling and formatting are checked and the documentation site is built when its
+pages change. Once merged, it starts no CI run on `main` and publishes no `edge`
+image; the documentation site is still published when its pages change.
+
 Describe user-facing changes in `CHANGELOG.md`, under the version being
 prepared.
 
