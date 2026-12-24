@@ -1,5 +1,5 @@
 # Publishes ghcr.io/ndnci/translify for linux/amd64 and linux/arm64:
-#   * `edge` from every change on main;
+#   * `edge` from every change on main, except a change of text alone;
 #   * `X.Y.Z` and `X.Y` from a version tag, plus `X` from 1.0 on, and `latest` only for a
 #     version without a suffix (0.3.0-rc.1 is a pre-release).
 name: Container image
@@ -8,6 +8,14 @@ on:
   push:
     branches: [main]
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+    # Text, the funding file and the spelling dictionaries are not in the image. GitHub does not
+    # apply path filters to a tag: a version tag always publishes. The same list is in ci.yml,
+    # twice (`paths-ignore` and the `changes` job): change them together.
+    paths-ignore:
+      - '**.md'
+      - '.github/FUNDING.yml'
+      - 'cspell.json'
+      - '.cspell/**'
 
 permissions:
   contents: read

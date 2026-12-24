@@ -61,6 +61,16 @@ pull request.
    the checks.
 6. Finish every task by giving the pull request's link.
 
+A pull request runs only the jobs that its files can break: the `changes` job of
+`.github/workflows/ci.yml` reads its list of files. Markdown,
+`.github/FUNDING.yml` and the spelling dictionaries (`cspell.json`, `.cspell/`)
+are not code. When nothing else changed, the Node and Rust jobs are skipped,
+**Spelling** and **Formatting** still run, the documentation site is built if
+its pages changed, and **CI ok** passes. Once merged, such a change starts no CI
+run on `main` and publishes no `edge` image. What is not code is listed three
+times, twice in `ci.yml` and once in `container.yml`: change them together, and
+take out of them any Markdown file that a test starts to read.
+
 Pull requests from other contributors are reviewed and merged by the maintainer
 by hand. Pushing anything other than a work branch (`main`, tags, releases,
 packages) still needs an explicit request. Dependabot pull requests merge by
