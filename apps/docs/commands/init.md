@@ -78,6 +78,7 @@ extraction:
 # environment or a .env file, never from this file.
 ai:
   provider: openai # openai or openrouter
+  # base_url: http://localhost:11434/v1 # any other OpenAI-compatible API, with api_key_env
   model: gpt-5.6-luna
   batch_size: 50
 ```

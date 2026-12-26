@@ -9,7 +9,7 @@ use std::sync::{Mutex, PoisonError};
 use anyhow::{Context, bail};
 use indexmap::IndexMap;
 use serde::Serialize;
-use translify_ai::{Chat, HttpChat, TranslateOptions, Usage, translate_batch};
+use translify_ai::{Chat, HttpChat, RateLimits, TranslateOptions, Usage, translate_batch};
 use translify_config::{Ai, Config};
 use translify_core::catalog::{self, CatalogFile};
 
@@ -48,8 +48,8 @@ pub struct Group {
 pub struct AiStatus {
     /// Whether the API key was found when the studio started.
     pub enabled: bool,
-    /// `openai` or `openrouter`.
-    pub provider: &'static str,
+    /// `openai`, `openrouter`, or the host of `ai.base_url`.
+    pub provider: String,
     /// The model.
     pub model: String,
 }
@@ -88,7 +88,7 @@ pub struct TranslateResult {
     /// The suggestions, in order.
     pub translations: Vec<String>,
     /// The provider's name.
-    pub provider: &'static str,
+    pub provider: String,
     /// Tokens and cost, when the provider reports them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage: Option<Usage>,
@@ -127,7 +127,11 @@ impl Studio {
             default_language: config.translations.default_language.clone(),
             languages,
             groups,
-            ai: AiStatus { enabled: HttpChat::from_config(root, &ai).is_ok(), provider: ai.provider.name(), model: ai.model.clone() },
+            ai: AiStatus {
+                enabled: HttpChat::from_config(root, &ai).is_ok(),
+                provider: ai.provider_name().to_owned(),
+                model: ai.model.clone(),
+            },
         };
         Ok(Self { root: root.to_path_buf(), ai, metadata, chat: None, writing: Mutex::new(()) })
     }
@@ -212,13 +216,16 @@ impl Studio {
         let batch = match &self.chat {
             Some(chat) => translate_batch(chat.as_ref(), &options, &input.target_language, &entries)?,
             None => {
-                let chat = HttpChat::from_config(&self.root, &self.ai)?.on_retry(crate::report::retry);
+                // The page waits for this answer: it is told when a limit resets rather than left
+                // waiting for hours, even with `ai.wait_on_rate_limit`.
+                let chat =
+                    HttpChat::from_config(&self.root, &self.ai)?.on_retry(crate::report::retry).with_rate_limits(RateLimits::default());
                 translate_batch(&chat, &options, &input.target_language, &entries)?
             }
         };
         Ok(TranslateResult {
             translations: entries.keys().map(|key| batch.translations.get(key).cloned().unwrap_or_default()).collect(),
-            provider: self.ai.provider.name(),
+            provider: self.ai.provider_name().to_owned(),
             usage: batch.usage,
         })
     }
@@ -358,7 +365,7 @@ pub(super) mod tests {
         let studio = studio(&dir);
         let metadata = studio.metadata();
         assert_eq!(metadata.languages, ["en", "fr"]);
-        assert_eq!(metadata.ai, AiStatus { enabled: false, provider: "openrouter", model: "test-model".into() });
+        assert_eq!(metadata.ai, AiStatus { enabled: false, provider: "openrouter".into(), model: "test-model".into() });
         let group = metadata.groups[0].id.clone();
         assert_eq!(
             studio.entries(&group, "fr").unwrap(),

@@ -59,7 +59,9 @@ Translates to French as:
 ## Rate limits and batching
 
 `batch_size` controls how many keys are sent per API call (default: `50`).
-Reduce this if you hit rate limits on your OpenAI plan.
+Reduce this if you hit rate limits on your OpenAI plan, or let Translify
+[wait for them](/guide/configuration#rate-limits-and-quotas) with
+`wait_on_rate_limit`.
 
 OpenAI reports token usage, so `translify translate` prints prompt, completion,
 and total tokens when the API returns them. Cost reporting is provider-specific

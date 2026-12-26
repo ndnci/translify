@@ -90,6 +90,7 @@ export default defineConfig({
         items: [
           { text: 'OpenAI', link: '/providers/openai' },
           { text: 'OpenRouter', link: '/providers/openrouter' },
+          { text: 'OpenAI-compatible', link: '/providers/openai-compatible' },
         ],
       },
       {

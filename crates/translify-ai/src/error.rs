@@ -1,7 +1,9 @@
 //! The errors of AI translation and review.
 
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
+
+use crate::wait::{moment, span};
 
 /// Something that stopped a translation or a review.
 #[derive(Debug, thiserror::Error)]
@@ -10,7 +12,7 @@ pub enum Error {
     #[error("The {provider} API key is missing: set the environment variable {variable}, in the shell or in the project's .env file.")]
     MissingApiKey {
         /// The provider's name.
-        provider: &'static str,
+        provider: String,
         /// The environment variable that should hold the key.
         variable: String,
     },
@@ -19,10 +21,46 @@ pub enum Error {
     #[error("{provider} answered HTTP {status}: {message}")]
     Http {
         /// The provider's name.
-        provider: &'static str,
+        provider: String,
         /// The HTTP status.
         status: u16,
         /// The provider's own explanation, or the start of the response body.
+        message: String,
+    },
+
+    /// The provider refused the list of its models, which checks it before a run.
+    #[error(
+        "{provider} answered HTTP {status} when asked for its models: {message}. If it has no such list, or if the key may not \
+         read it, set ai.check_models to false."
+    )]
+    ModelsRefused {
+        /// The provider's name.
+        provider: String,
+        /// The HTTP status.
+        status: u16,
+        /// The provider's own explanation.
+        message: String,
+    },
+
+    /// A rate limit or a quota is reached, and it was not waited for, or not long enough.
+    #[error("{provider} answered HTTP 429: {message}. {}", rate_limit_advice(*reset, *max_wait))]
+    RateLimited {
+        /// The provider's name.
+        provider: String,
+        /// The provider's own explanation.
+        message: String,
+        /// When the limit resets, if the provider said it.
+        reset: Option<Reset>,
+        /// The longest wait allowed, when waiting for rate limits is on.
+        max_wait: Option<Duration>,
+    },
+
+    /// The account has no credit left: making the request again later does not help.
+    #[error("{provider} answered HTTP 429: {message}. The account is out of credit or of budget: waiting does not help.")]
+    OutOfCredit {
+        /// The provider's name.
+        provider: String,
+        /// The provider's own explanation.
         message: String,
     },
 
@@ -30,7 +68,7 @@ pub enum Error {
     #[error("Could not reach {provider}: {message}. Check the network connection.")]
     Transport {
         /// The provider's name.
-        provider: &'static str,
+        provider: String,
         /// What went wrong.
         message: String,
     },
@@ -39,7 +77,7 @@ pub enum Error {
     #[error("{provider} did not {} within {}. {}", stage.action(), seconds(*limit), stage.advice())]
     Timeout {
         /// The provider's name.
-        provider: &'static str,
+        provider: String,
         /// What was awaited.
         stage: Stage,
         /// How long it was awaited.
@@ -50,7 +88,7 @@ pub enum Error {
     #[error("{provider} returned no message content.")]
     EmptyResponse {
         /// The provider's name.
-        provider: &'static str,
+        provider: String,
     },
 
     /// A response was not the JSON that was asked for.
@@ -132,6 +170,45 @@ pub enum Error {
     },
 }
 
+/// When a rate limit resets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reset {
+    /// The time left when the provider answered.
+    pub left: Duration,
+    /// The moment.
+    pub at: SystemTime,
+}
+
+impl Reset {
+    /// The reset `left` after `now`, if it is known.
+    pub(crate) fn after(left: Option<Duration>, now: SystemTime) -> Option<Self> {
+        left.and_then(|left| Some(Self { left, at: now.checked_add(left)? }))
+    }
+}
+
+/// When to come back, and the setting that waits for it.
+fn rate_limit_advice(reset: Option<Reset>, max_wait: Option<Duration>) -> String {
+    match (reset, max_wait) {
+        (Some(Reset { left, at }), Some(max_wait)) => format!(
+            "The limit resets at {}, in {}: waiting for it would exceed ai.max_rate_limit_wait ({}). Try again then, or raise it.",
+            moment(at, left),
+            span(left),
+            span(max_wait)
+        ),
+        (Some(Reset { left, at }), None) => format!(
+            "The limit resets at {}, in {}. Try again then, or set ai.wait_on_rate_limit to have translate and review wait for it.",
+            moment(at, left),
+            span(left)
+        ),
+        (None, Some(_)) => {
+            "The provider does not say when the limit resets, and it did not in the time of the retries. Try again later.".into()
+        }
+        (None, None) => {
+            "The provider does not say when the limit resets. Try again later, or set ai.wait_on_rate_limit to retry for longer.".into()
+        }
+    }
+}
+
 /// What was awaited from a provider that took too long.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
@@ -189,6 +266,21 @@ impl Error {
         }
     }
 
+    /// Whether the provider answered that a rate limit or a quota is reached.
+    pub(crate) fn is_rate_limit(&self) -> bool {
+        matches!(self, Self::Http { status: 429, .. })
+    }
+
+    /// This answer to a request, once it is given up because of the rate limit.
+    pub(crate) fn rate_limited(self, reset: Option<Reset>, max_wait: Option<Duration>) -> Self {
+        match self {
+            Self::Http { provider, message, .. } => {
+                Self::RateLimited { provider, message: message.trim_end_matches('.').to_owned(), reset, max_wait }
+            }
+            other => other,
+        }
+    }
+
     /// Whether retrying the same request later may succeed: rate limits, server errors, network
     /// failures and answers that take too long.
     pub fn is_transient(&self) -> bool {
@@ -238,7 +330,7 @@ mod tests {
 
     #[test]
     fn explains_timeouts_with_what_to_do() {
-        let timeout = |stage, limit| Error::Timeout { provider: "openrouter", stage, limit };
+        let timeout = |stage, limit| Error::Timeout { provider: "openrouter".into(), stage, limit };
         let answer = timeout(Stage::Answer, Duration::from_secs(180));
         assert_eq!(answer.reason(), "openrouter did not finish answering within 180 s");
         assert!(answer.to_string().contains("raise ai.request_timeout or reduce ai.batch_size"));
@@ -252,15 +344,30 @@ mod tests {
     }
 
     #[test]
+    fn explains_when_a_rate_limit_resets_and_what_to_do() {
+        let error = |reset, max_wait| {
+            Error::Http { provider: "openai".into(), status: 429, message: "Slow down.".into() }.rate_limited(reset, max_wait).to_string()
+        };
+        let reset = Reset::after(Some(Duration::from_secs(18_000)), SystemTime::now());
+        let text = error(reset, None);
+        assert!(text.starts_with("openai answered HTTP 429: Slow down. The limit resets at "), "{text}");
+        assert!(text.contains(", in 5 h. Try again then, or set ai.wait_on_rate_limit"), "{text}");
+        let text = error(reset, Some(Duration::from_secs(3_600)));
+        assert!(text.contains("would exceed ai.max_rate_limit_wait (1 h)"), "{text}");
+        assert!(error(None, None).contains("does not say when the limit resets"));
+        assert!(Reset::after(Some(Duration::MAX), SystemTime::now()).is_none());
+    }
+
+    #[test]
     fn gives_reasons_on_one_line() {
-        let error = Error::Http { provider: "openai", status: 502, message: format!("<html>\n  <body>{}", "x".repeat(400)) };
+        let error = Error::Http { provider: "openai".into(), status: 502, message: format!("<html>\n  <body>{}", "x".repeat(400)) };
         assert!(error.reason().starts_with("openai answered HTTP 502: <html> <body>xxx"));
         assert_eq!(error.reason().chars().count(), 303);
     }
 
     #[test]
     fn names_the_missing_key_variable() {
-        let message = Error::MissingApiKey { provider: "openrouter", variable: "OPENROUTER_API_KEY".into() }.to_string();
+        let message = Error::MissingApiKey { provider: "openrouter".into(), variable: "OPENROUTER_API_KEY".into() }.to_string();
         assert!(message.contains("OPENROUTER_API_KEY"));
     }
 }

@@ -114,11 +114,14 @@
       "default": {
         "provider": "openai",
         "model": "gpt-5.6-luna",
+        "check_models": true,
         "temperature": 0.0,
         "batch_size": 50,
         "verify": false,
         "values_only": false,
-        "request_timeout": 180
+        "request_timeout": 180,
+        "wait_on_rate_limit": false,
+        "max_rate_limit_wait": 21600
       }
     }
   },
@@ -595,25 +598,42 @@
       "additionalProperties": false
     },
     "Ai": {
-      "description": "The AI provider and model used by `translate` and `review`. The API key is read from the\nenvironment (or a `.env` file), never from this file.",
+      "description": "The AI provider and model used by `translate` and `review`: OpenAI, OpenRouter, or any\nservice with an OpenAI-compatible API. The API key is read from the environment (or a `.env`\nfile), never from this file.",
       "type": "object",
       "properties": {
         "provider": {
-          "description": "The provider.",
+          "description": "The provider. With `base_url`, the API it is compatible with: `openai` for most.",
           "$ref": "#/$defs/Provider",
           "default": "openai"
         },
-        "model": {
-          "description": "The model: `gpt-5.6-luna` with OpenAI, any slug of openrouter.ai/models with\nOpenRouter, such as `deepseek/deepseek-v4-flash`.",
-          "type": "string",
-          "default": "gpt-5.6-luna"
-        },
-        "api_key_env": {
-          "description": "The environment variable holding the API key; by default `OPENAI_API_KEY` or\n`OPENROUTER_API_KEY`.",
+        "base_url": {
+          "description": "The root of an OpenAI-compatible API to use instead of the provider's own, such as\n`http://localhost:11434/v1`: `/chat/completions` and `/models` are added to it.",
           "type": [
             "string",
             "null"
           ]
+        },
+        "model": {
+          "description": "The model: `gpt-5.6-luna` with OpenAI, any slug of openrouter.ai/models with\nOpenRouter, such as `deepseek/deepseek-v4-flash`, any name the API of `base_url` knows.",
+          "type": "string",
+          "default": "gpt-5.6-luna"
+        },
+        "api_key_env": {
+          "description": "The environment variable holding the API key; by default `OPENAI_API_KEY` or\n`OPENROUTER_API_KEY`. With `base_url` there is no default: no key is sent without it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "check_models": {
+          "description": "Check the provider and the key before a run by listing the models (`/models`). Turn it\noff for a provider without that list, or a key not allowed to read it.",
+          "type": "boolean",
+          "default": true
+        },
+        "extra_body": {
+          "description": "More fields of the JSON body of each request, such as `reasoning_effort: none`. The\nfields Translify needs cannot be set; `temperature` and `response_format` can only be\n`null`, to leave them out for a provider that refuses them.",
+          "type": "object",
+          "additionalProperties": true
         },
         "temperature": {
           "description": "Sampling temperature: 0 gives the most consistent translations.",
@@ -655,12 +675,25 @@
           "minimum": 1,
           "maximum": 1800,
           "default": 180
+        },
+        "wait_on_rate_limit": {
+          "description": "When the provider answers that a rate limit or a quota is reached (HTTP 429), wait until\nit resets and go on, even hours later, instead of stopping.",
+          "type": "boolean",
+          "default": false
+        },
+        "max_rate_limit_wait": {
+          "description": "With `wait_on_rate_limit`, the longest a request waits, in seconds, all its waits\nincluded. The run stops at once when the limit resets later than that.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 2678400,
+          "default": 21600
         }
       },
       "additionalProperties": false
     },
     "Provider": {
-      "description": "An AI provider.",
+      "description": "An AI provider, or the API a `base_url` is compatible with.",
       "oneOf": [
         {
           "description": "api.openai.com.",

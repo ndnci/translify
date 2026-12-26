@@ -421,7 +421,7 @@ export default defineConfig({
         );
         assert!(converted.notes.is_empty(), "{:?}", converted.notes);
         let config = read(&converted.config);
-        assert_eq!(config.ai.key_variable(), "OPENROUTER_KEY");
+        assert_eq!(config.ai.key_variable(), Some("OPENROUTER_KEY"));
         assert_eq!(config.extraction, crate::model::Extraction::default());
     }
 

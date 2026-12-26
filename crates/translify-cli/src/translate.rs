@@ -17,6 +17,7 @@ use translify_ai::{
     CHECKPOINT_FILE, Chat, Checkpoint, Error as AiError, HttpChat, JobResult, Progress, TranslateJob, TranslateOptions, Usage,
     entries_to_translate,
 };
+use translify_config::Config;
 use translify_core::catalog::{self, CatalogFile, References};
 
 use crate::project::{self, Project};
@@ -119,7 +120,7 @@ pub fn run<'c>(
             "[dry-run] Would translate {} in {} with {} {}",
             report::plural(total, "key", "keys"),
             report::plural(jobs.iter().filter(|job| !job.entries.is_empty()).count(), "file", "files"),
-            ai.provider.name(),
+            ai.provider_name(),
             ai.model
         ));
         report::heading("Translation plan");
@@ -143,7 +144,7 @@ pub fn run<'c>(
             return Ok(ExitCode::FAILURE);
         }
     };
-    let signature = signature(project, &files, args, requested.as_deref());
+    let signature = signature(&project.config, &files, &args.locale, requested.as_deref(), args.all);
     let mut checkpoint = checkpoint(&project.root.join(CHECKPOINT_FILE), &signature, args, input)?;
 
     let options = TranslateOptions::from_config(ai, default_language);
@@ -176,7 +177,7 @@ pub fn run<'c>(
     };
 
     let translated: usize = results.iter().map(|result| result.translations.len()).sum();
-    report::success(format!("Translated {} with {} {}", report::plural(translated, "key", "keys"), ai.provider.name(), ai.model));
+    report::success(format!("Translated {} with {} {}", report::plural(translated, "key", "keys"), ai.provider_name(), ai.model));
     report::heading("Translation results");
     let width = results.iter().map(|result| report::width(&result.language)).max().unwrap_or(0).max(8);
     let mut usage: Option<Usage> = None;
@@ -222,28 +223,38 @@ fn requested_files(project: &Project, files: &[CatalogFile], requested: &[String
 }
 
 /// What identifies a run, so that a checkpoint is only resumed by the same command on the same
-/// catalogs.
-fn signature(project: &Project, files: &[CatalogFile], args: &TranslateArgs, requested: Option<&[String]>) -> String {
-    let ai = &project.config.ai;
-    let default_language = &project.config.translations.default_language;
+/// catalogs: the translations of another model or another service are never mixed in. How long to
+/// wait and which variable holds the key change nothing to them, and may change before resuming.
+/// `locales` are the languages chosen, none for all; `requested` the files, if chosen.
+pub fn signature(config: &Config, files: &[CatalogFile], locales: &[String], requested: Option<&[String]>, all: bool) -> String {
+    let ai = &config.ai;
+    let default_language = &config.translations.default_language;
     let mut references: Vec<&CatalogFile> = files.iter().filter(|file| &file.language == default_language).collect();
     references.sort_by(|a, b| catalog::locale_compare(&a.relative, &b.relative));
     let mut targets: Vec<&CatalogFile> = files.iter().filter(|file| &file.language != default_language).collect();
     targets.sort_by(|a, b| catalog::locale_compare(&a.relative, &b.relative));
-    Checkpoint::signature(&json!({
+    let mut parts = json!({
         "provider": ai.provider.name(),
         "model": ai.model,
         "defaultLanguage": default_language,
-        "targetLocales": (!args.locale.is_empty()).then_some(&args.locale),
+        "targetLocales": (!locales.is_empty()).then_some(locales),
         "targetFiles": requested,
-        "onlyMissing": !args.all,
+        "onlyMissing": !all,
         "batchSize": ai.batch_size,
         "valuesOnly": ai.values_only,
         "verify": ai.verify,
         "verifyModel": ai.verify_model,
         "referenceFiles": references.iter().map(|file| json!({ "path": file.relative, "data": file.data })).collect::<Vec<_>>(),
         "scannedTargetFiles": targets.iter().map(|file| json!({ "language": file.language, "path": file.relative })).collect::<Vec<_>>(),
-    }))
+    });
+    // Only when set, so that the checkpoints of the versions without these settings stay valid.
+    if let Some(base_url) = &ai.base_url {
+        parts["baseUrl"] = json!(base_url.trim_end_matches('/'));
+    }
+    if !ai.extra_body.is_empty() {
+        parts["extraBody"] = json!(ai.extra_body);
+    }
+    Checkpoint::signature(&parts)
 }
 
 /// The checkpoint of this run: a saved one of the same run is resumed (after asking, in a

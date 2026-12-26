@@ -7,12 +7,13 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use translify_ai::testing::{FakeChat, FakeServer, Reply};
-use translify_ai::{CHECKPOINT_FILE, Chat, ChatRequest, Error, HttpChat, Limits, RetryPolicy};
+use translify_ai::testing::{FakeChat, FakeClock, FakeServer, Reply};
+use translify_ai::{CHECKPOINT_FILE, Chat, ChatRequest, Clock, Error, HttpChat, Limits, RateLimits, RetryPolicy};
 use translify_cli::project::{self, Project};
 use translify_cli::review::{self, ReviewArgs};
 use translify_cli::translate::{self, TranslateArgs};
@@ -54,7 +55,7 @@ fn translator(calls: Rc<Cell<usize>>, fail_at: Option<usize>) -> FakeChat<'stati
     FakeChat::new(move |request| {
         calls.set(calls.get() + 1);
         if Some(calls.get()) == fail_at {
-            return Err(Error::Http { provider: "openai", status: 400, message: "simulated failure".into() });
+            return Err(Error::Http { provider: "openai".into(), status: 400, message: "simulated failure".into() });
         }
         let target = request.messages[1].content.split('"').nth(3).unwrap_or_default().to_owned();
         let Value::Object(entries) = prompt_json(request, "Translate the following JSON") else { panic!("not an object") };
@@ -186,7 +187,7 @@ fn reviewer(calls: Rc<Cell<usize>>, fail_language: Option<&'static str>) -> Fake
     FakeChat::new(move |request| {
         calls.set(calls.get() + 1);
         if fail_language.is_some_and(|language| request.messages[1].content.contains(&format!("to \"{language}\""))) {
-            return Err(Error::Http { provider: "openai", status: 500, message: "simulated failure".into() });
+            return Err(Error::Http { provider: "openai".into(), status: 500, message: "simulated failure".into() });
         }
         let Value::Array(items) = prompt_json(request, "Items to review (") else { panic!("not an array") };
         let reviews: Vec<Value> = items
@@ -357,4 +358,50 @@ fn translate_ends_when_the_provider_stalls_and_resumes_after_its_last_batch() {
     assert_eq!(run(&answering), ExitCode::SUCCESS);
     assert_eq!(answering.requests(), 1, "the finished batch is not translated again");
     assert!(read(dir.path(), "messages/fr.json").contains("\"nav\": \"Home\""));
+}
+
+#[test]
+fn translate_keeps_its_checkpoint_when_only_the_waiting_changes() {
+    let (dir, project) = setup(&[]);
+    let stopped = |project: &Project| {
+        assert_eq!(run_translate(project, &TranslateArgs::default(), translator(Rc::default(), Some(2)), None), ExitCode::FAILURE);
+    };
+    // The requests of the next run with this configuration: one when it resumes, two when not.
+    let next = |ai: &str| {
+        fs::write(dir.path().join(".translify/config.yml"), format!("{CONFIG}{ai}")).unwrap();
+        let calls = Rc::new(Cell::new(0));
+        let project = project::open(dir.path(), None).unwrap();
+        assert_eq!(run_translate(&project, &TranslateArgs::default(), translator(calls.clone(), None), None), ExitCode::SUCCESS);
+        fs::write(dir.path().join("messages/fr.json"), FR).unwrap();
+        calls.get()
+    };
+    stopped(&project);
+    assert_eq!(next("  wait_on_rate_limit: true\n  max_rate_limit_wait: 60\n  check_models: false\n  api_key_env: OTHER_KEY\n"), 1);
+    stopped(&project);
+    assert_eq!(next("  base_url: https://gateway.example.com/v1\n"), 2, "another service");
+    stopped(&project);
+    assert_eq!(next("  extra_body: {reasoning_effort: none}\n"), 2, "other answers");
+}
+
+#[test]
+fn translate_waits_for_the_quota_and_ends_without_help() {
+    let (dir, project) = setup(&[]);
+    let server = FakeServer::start(|number, body| {
+        let prompt = body["messages"][1]["content"].as_str().unwrap_or_default();
+        match number {
+            2 => Reply::HttpWith(429, ("Retry-After", "18000".into()), "quota used up".into()),
+            _ => Reply::Completion(prompt[prompt.find("\n\n").unwrap_or_default()..].trim().to_owned()),
+        }
+    })
+    .unwrap();
+    let clock = Arc::new(FakeClock::default());
+    let connect = || -> Result<Box<dyn Chat>, Error> {
+        let limits = RateLimits::waiting_up_to(Duration::from_secs(21_600));
+        let chat = HttpChat::new(Provider::OpenAi, "key").with_base_url(server.url());
+        Ok(Box::new(chat.with_rate_limits(limits).with_clock(clock.clone())))
+    };
+    assert_eq!(translate::run(&project, &TranslateArgs::default(), &connect, None).unwrap(), ExitCode::SUCCESS);
+    assert_eq!((server.requests(), clock.elapsed()), (3, Duration::from_secs(18_000)));
+    assert!(read(dir.path(), "messages/fr.json").contains("\"nav\": \"Home\""));
+    assert!(!dir.path().join(CHECKPOINT_FILE).exists());
 }

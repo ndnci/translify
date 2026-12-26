@@ -4,6 +4,7 @@
 use indexmap::IndexMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 /// A Translify project's configuration.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
@@ -342,20 +343,33 @@ pub struct Detection {
     pub ignore_filenames_matching: Vec<String>,
 }
 
-/// The AI provider and model used by `translate` and `review`. The API key is read from the
-/// environment (or a `.env` file), never from this file.
+/// The AI provider and model used by `translate` and `review`: OpenAI, OpenRouter, or any
+/// service with an OpenAI-compatible API. The API key is read from the environment (or a `.env`
+/// file), never from this file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Ai {
-    /// The provider.
+    /// The provider. With `base_url`, the API it is compatible with: `openai` for most.
     pub provider: Provider,
+    /// The root of an OpenAI-compatible API to use instead of the provider's own, such as
+    /// `http://localhost:11434/v1`: `/chat/completions` and `/models` are added to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_url: Option<String>,
     /// The model: `gpt-5.6-luna` with OpenAI, any slug of openrouter.ai/models with
-    /// OpenRouter, such as `deepseek/deepseek-v4-flash`.
+    /// OpenRouter, such as `deepseek/deepseek-v4-flash`, any name the API of `base_url` knows.
     pub model: String,
     /// The environment variable holding the API key; by default `OPENAI_API_KEY` or
-    /// `OPENROUTER_API_KEY`.
+    /// `OPENROUTER_API_KEY`. With `base_url` there is no default: no key is sent without it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub api_key_env: Option<String>,
+    /// Check the provider and the key before a run by listing the models (`/models`). Turn it
+    /// off for a provider without that list, or a key not allowed to read it.
+    pub check_models: bool,
+    /// More fields of the JSON body of each request, such as `reasoning_effort: none`. The
+    /// fields Translify needs cannot be set; `temperature` and `response_format` can only be
+    /// `null`, to leave them out for a provider that refuses them.
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub extra_body: Map<String, Value>,
     /// Sampling temperature: 0 gives the most consistent translations.
     #[schemars(range(min = 0.0, max = 2.0))]
     pub temperature: f64,
@@ -373,35 +387,63 @@ pub struct Ai {
     /// again; with its retries, it ends after three times as long, or five minutes if longer.
     #[schemars(range(min = 1, max = 1800))]
     pub request_timeout: u32,
+    /// When the provider answers that a rate limit or a quota is reached (HTTP 429), wait until
+    /// it resets and go on, even hours later, instead of stopping.
+    pub wait_on_rate_limit: bool,
+    /// With `wait_on_rate_limit`, the longest a request waits, in seconds, all its waits
+    /// included. The run stops at once when the limit resets later than that.
+    #[schemars(range(min = 1, max = 2_678_400))]
+    pub max_rate_limit_wait: u32,
 }
 
 impl Default for Ai {
     fn default() -> Self {
         Self {
             provider: Provider::OpenAi,
+            base_url: None,
             model: "gpt-5.6-luna".into(),
             api_key_env: None,
+            check_models: true,
+            extra_body: Map::new(),
             temperature: 0.0,
             batch_size: 50,
             verify: false,
             verify_model: None,
             values_only: false,
             request_timeout: 180,
+            wait_on_rate_limit: false,
+            max_rate_limit_wait: 21_600,
         }
     }
 }
 
 impl Ai {
-    /// The environment variable that holds the API key.
-    pub fn key_variable(&self) -> &str {
-        self.api_key_env.as_deref().unwrap_or(match self.provider {
-            Provider::OpenAi => "OPENAI_API_KEY",
-            Provider::OpenRouter => "OPENROUTER_API_KEY",
-        })
+    /// The environment variable that holds the API key. `None` when no key is sent: with a
+    /// `base_url`, the key of OpenAI or OpenRouter never goes elsewhere unless `api_key_env`
+    /// names it.
+    pub fn key_variable(&self) -> Option<&str> {
+        match (&self.api_key_env, &self.base_url, self.provider) {
+            (Some(variable), _, _) => Some(variable),
+            (None, Some(_), _) => None,
+            (None, None, Provider::OpenAi) => Some("OPENAI_API_KEY"),
+            (None, None, Provider::OpenRouter) => Some("OPENROUTER_API_KEY"),
+        }
+    }
+
+    /// The service's name in messages: the host of `base_url`, such as `localhost:11434`, or
+    /// the provider's name.
+    pub fn provider_name(&self) -> &str {
+        match &self.base_url {
+            Some(url) => {
+                let rest = url.split_once("://").map_or(url.as_str(), |(_, rest)| rest);
+                rest.split('/').next().unwrap_or(rest)
+            }
+            None => self.provider.name(),
+        }
     }
 }
 
-/// An AI provider.
+/// An AI provider, or the API a `base_url` is compatible with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 pub enum Provider {
     /// api.openai.com.

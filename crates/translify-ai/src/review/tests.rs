@@ -261,7 +261,7 @@ fn sends_the_glossary_and_flags_inconsistent_terms() {
 
 #[test]
 fn stops_on_provider_errors() {
-    let chat = FakeChat::new(|_| Err(Error::Http { provider: "openai", status: 401, message: "Incorrect API key".into() }));
+    let chat = FakeChat::new(|_| Err(Error::Http { provider: "openai".into(), status: 401, message: "Incorrect API key".into() }));
     let error = review(&chat, &options(), &source(), &targets(), &mut ReviewCache::default(), &mut |_| {}).unwrap_err();
     assert!(error.to_string().contains("HTTP 401"));
 }

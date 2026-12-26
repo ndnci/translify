@@ -89,13 +89,18 @@ detection:
 ai:
   provider: openai
   model: gpt-5.6-luna
+  # base_url: http://localhost:11434/v1   (another OpenAI-compatible API)
   # api_key_env: MY_OPENAI_KEY   (default: OPENAI_API_KEY or OPENROUTER_API_KEY)
+  check_models: true
+  # extra_body: { reasoning_effort: none }
   temperature: 0
   batch_size: 50
   verify: false
   # verify_model: gpt-5.6-luna   (default: model)
   values_only: false
   request_timeout: 180
+  wait_on_rate_limit: false
+  max_rate_limit_wait: 21600
 ```
 
 ## `source`
@@ -250,29 +255,36 @@ Files to leave out of hardcoded-text detection (`check-hardcoded`, `audit`,
 The provider and model used by [`translate`](/commands/translate),
 [`review`](/commands/review) and the [studio](/commands/studio).
 
-| Field             | Type                   | Default        | Description                                                     |
-| ----------------- | ---------------------- | -------------- | --------------------------------------------------------------- |
-| `provider`        | `openai`, `openrouter` | `openai`       | The provider                                                    |
-| `model`           | string                 | `gpt-5.6-luna` | The model: an OpenAI model, or any slug of openrouter.ai/models |
-| `api_key_env`     | string                 | see below      | The environment variable that holds the API key                 |
-| `temperature`     | number, 0 to 2         | `0`            | Sampling temperature: 0 gives the most consistent translations  |
-| `batch_size`      | integer, 1 to 500      | `50`           | Keys sent in one `translate` request                            |
-| `verify`          | boolean                | `false`        | Ask a second pass to check and correct each translated batch    |
-| `verify_model`    | string                 | `model`        | The model of that second pass                                   |
-| `values_only`     | boolean                | `false`        | Send only the source values, without their keys                 |
-| `request_timeout` | integer, 1 to 1800     | `180`          | Seconds the provider has to finish answering one request        |
+| Field                 | Type                   | Default        | Description                                                                                      |
+| --------------------- | ---------------------- | -------------- | ------------------------------------------------------------------------------------------------ |
+| `provider`            | `openai`, `openrouter` | `openai`       | The provider                                                                                     |
+| `base_url`            | URL                    | none           | The root of another [OpenAI-compatible API](/providers/openai-compatible)                        |
+| `model`               | string                 | `gpt-5.6-luna` | The model: an OpenAI model, any slug of openrouter.ai/models, or any name `base_url` knows       |
+| `api_key_env`         | string                 | see below      | The environment variable that holds the API key                                                  |
+| `check_models`        | boolean                | `true`         | Check the provider and the key before a run, with its list of models                             |
+| `extra_body`          | mapping                | none           | [More fields](/providers/openai-compatible#more-request-fields) of the JSON body of each request |
+| `temperature`         | number, 0 to 2         | `0`            | Sampling temperature: 0 gives the most consistent translations                                   |
+| `batch_size`          | integer, 1 to 500      | `50`           | Keys sent in one `translate` request                                                             |
+| `verify`              | boolean                | `false`        | Ask a second pass to check and correct each translated batch                                     |
+| `verify_model`        | string                 | `model`        | The model of that second pass                                                                    |
+| `values_only`         | boolean                | `false`        | Send only the source values, without their keys                                                  |
+| `request_timeout`     | integer, 1 to 1800     | `180`          | Seconds the provider has to finish answering one request                                         |
+| `wait_on_rate_limit`  | boolean                | `false`        | Wait until a rate limit or a quota resets, even for hours                                        |
+| `max_rate_limit_wait` | integer, 1 to 2678400  | `21600`        | The longest of these waits for one request, in seconds                                           |
 
 For the lowest cost with OpenRouter, start with `provider: openrouter` and
-`model: deepseek/deepseek-v4-flash`. See [Choosing an AI model](./models).
+`model: deepseek/deepseek-v4-flash`. See [Choosing an AI model](./models). For
+any other service, such as a gateway or a local model, see
+[OpenAI-compatible providers](/providers/openai-compatible).
 
 ### Time limits
 
 `request_timeout` covers a whole request, from the connection to the last byte
 of the answer: a provider that keeps the connection open without answering does
 not extend it. A request that takes longer is made again, like one that fails
-because of the network, a rate limit or a server error: up to four times, and
-for no longer in all than three times `request_timeout`, or five minutes if that
-is longer. Each new attempt is announced with its reason.
+because of the network or a server error: up to four times, and for no longer in
+all than three times `request_timeout`, or five minutes if that is longer. Each
+new attempt is announced with its reason.
 
 Raise it for a slow model, or reduce `batch_size` so that each answer is
 shorter. Two limits are fixed: 10 seconds to connect, and 20 seconds for the
@@ -281,16 +293,47 @@ retries).
 
 The provider may bill a request that was given up and made again twice.
 
+### Rate limits and quotas
+
+A provider answers HTTP 429 when requests come too fast, or when the quota of a
+plan is used up until it renews. Translify never makes the request again before
+the time given by the `Retry-After` header, in seconds or as a date.
+
+By default, it only waits when that takes a minute at most, up to four times.
+Beyond, it stops, says when the limit resets, and keeps the finished batches.
+
+With `wait_on_rate_limit: true`, it waits until the limit resets, even hours
+later, then goes on by itself:
+
+- `max_rate_limit_wait` limits the waits of one request, added up. When the
+  limit resets later than that, the run stops at once instead of waiting for
+  nothing; the next request starts from zero, so that a long run can use several
+  windows of a quota.
+- These waits do not count in `request_timeout`, nor in the retries after a
+  failure.
+- When the provider does not say when the limit resets, up to eight more
+  attempts are made in some twenty minutes, further and further apart.
+- A computer that sleeps during the wait goes on when it wakes up, if the time
+  has come.
+
+A refused key (HTTP 401), an account without credit (402, or 429 with a code
+such as `insufficient_quota`) and a forbidden request (403) are never tried
+again. A run never moves to another provider, model or key.
+
+The [studio](/commands/studio) does not make these long waits: it shows when the
+limit resets.
+
 ### The API key
 
 The API key is never written in the configuration file: the file is meant to be
 committed. Translify reads it from the environment variable named by
 `ai.api_key_env`, by default `OPENAI_API_KEY` with OpenAI and
-`OPENROUTER_API_KEY` with OpenRouter. When the variable is not set in the
-environment, it is read from the project's `.env` files: `.env`, `.env.local`,
-then `.env.$NODE_ENV` and `.env.$NODE_ENV.local` when `NODE_ENV` is set, a later
-file overriding an earlier one. A variable set in the environment wins over the
-files.
+`OPENROUTER_API_KEY` with OpenRouter. With `ai.base_url` there is no default: no
+key is sent unless `ai.api_key_env` names one. When the variable is not set in
+the environment, it is read from the project's `.env` files: `.env`,
+`.env.local`, then `.env.$NODE_ENV` and `.env.$NODE_ENV.local` when `NODE_ENV`
+is set, a later file overriding an earlier one. A variable set in the
+environment wins over the files.
 
 ```sh
 # .env (keep it out of git)

@@ -50,6 +50,11 @@ OpenRouter model slugs and OpenAI model IDs are not interchangeable. For
 example, use `gpt-5.6-luna` with the OpenAI provider and `openai/gpt-5.6-luna`
 when that model is available through OpenRouter.
 
+### Any other service
+
+A gateway, another provider or a local model works too, with `ai.base_url`: see
+[OpenAI-compatible providers](/providers/openai-compatible).
+
 ## Real Translify runs
 
 These captures come from three real OpenRouter runs against the same 1,680-key

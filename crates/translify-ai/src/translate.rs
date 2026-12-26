@@ -107,9 +107,17 @@ pub fn translate_batch(
     Ok(BatchTranslation { translations, usage })
 }
 
+/// The JSON of an answer without the Markdown fence some models put around it, mostly where the
+/// provider does not take `response_format`.
+pub(crate) fn unfenced(raw: &str) -> &str {
+    let raw = raw.trim();
+    let Some(inner) = raw.strip_prefix("```").and_then(|rest| rest.strip_suffix("```")) else { return raw };
+    inner.strip_prefix("json").unwrap_or(inner).trim()
+}
+
 /// Reads a `{ key: translation }` answer: every key of `entries` must be there.
 fn parse_keyed(raw: &str, entries: &IndexMap<String, String>, label: &'static str) -> Result<IndexMap<String, String>, Error> {
-    let Ok(Value::Object(object)) = serde_json::from_str::<Value>(raw) else {
+    let Ok(Value::Object(object)) = serde_json::from_str::<Value>(unfenced(raw)) else {
         return Err(Error::InvalidJson { label, raw: raw.to_owned() });
     };
     let missing: Vec<String> = entries.keys().filter(|key| !object.contains_key(*key)).cloned().collect();
@@ -121,7 +129,8 @@ fn parse_keyed(raw: &str, entries: &IndexMap<String, String>, label: &'static st
 
 /// Reads a values-only answer, `{"items": [...]}` or a bare array, with one value per entry.
 fn parse_values(raw: &str, entries: &IndexMap<String, String>) -> Result<IndexMap<String, String>, Error> {
-    let parsed: Value = serde_json::from_str(raw).map_err(|_| Error::InvalidJson { label: "Translation", raw: raw.to_owned() })?;
+    let parsed: Value =
+        serde_json::from_str(unfenced(raw)).map_err(|_| Error::InvalidJson { label: "Translation", raw: raw.to_owned() })?;
     let items = match &parsed {
         Value::Array(items) => Some(items),
         Value::Object(object) => object.get("items").and_then(Value::as_array),
@@ -252,6 +261,9 @@ pub fn translate(
     }
 
     on_progress(&Progress::Start { files: results.iter().map(progress).collect() });
+    let total = results.iter().map(|result| result.total_keys).sum();
+    let mut done: usize = results.iter().map(|result| result.translations.len()).sum();
+    chat.progress(done, total);
     let batch_size = options.batch_size.max(1);
     for (job, result) in jobs.iter().zip(results.iter_mut()) {
         on_progress(&Progress::FileStart { file: progress(result) });
@@ -259,6 +271,8 @@ pub fn translate(
         for keys in pending.chunks(batch_size) {
             let batch: IndexMap<String, String> = keys.iter().map(|key| ((*key).clone(), job.entries[*key].clone())).collect();
             let translated = translate_batch(chat, options, &job.language, &batch)?;
+            done += translated.translations.len();
+            chat.progress(done, total);
             result.translations.extend(translated.translations);
             result.usage = Usage::merge(result.usage, translated.usage);
             // Keep the job's key order whatever the order batches completed in.
@@ -402,7 +416,7 @@ mod tests {
         let failing = FakeChat::new(move |request| {
             calls.set(calls.get() + 1);
             if calls.get() == 2 {
-                return Err(Error::Http { provider: "openai", status: 400, message: "simulated provider failure".into() });
+                return Err(Error::Http { provider: "openai".into(), status: 400, message: "simulated provider failure".into() });
             }
             crate::chat::Chat::complete(&inner, request).map(|response| response.content)
         });

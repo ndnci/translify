@@ -64,8 +64,9 @@ features:
       /> <path d="M6.694 3l.793 .582" /> </svg>'
     title: AI Translation and Review
     details:
-      Translate missing keys via OpenAI or OpenRouter, then score existing
-      translations and fix the weak ones with translify review.
+      Translate missing keys via OpenAI, OpenRouter or any compatible service,
+      then score existing translations and fix the weak ones with translify
+      review.
 
   - icon:
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0

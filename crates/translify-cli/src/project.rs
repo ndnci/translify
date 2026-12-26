@@ -23,9 +23,10 @@ pub struct Project {
 }
 
 impl Project {
-    /// The client of the configured AI provider, which reports its retries on standard error.
+    /// The client of the configured AI provider, which reports its retries and its waits for rate
+    /// limits on standard error.
     pub fn chat(&self) -> Result<HttpChat, AiError> {
-        Ok(HttpChat::from_config(&self.root, &self.config.ai)?.on_retry(report::retry))
+        Ok(HttpChat::from_config(&self.root, &self.config.ai)?.on_retry(report::retry).on_pause(report::pauses()))
     }
 
     /// The project's catalogs.

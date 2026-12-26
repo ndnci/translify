@@ -95,7 +95,10 @@ once more.
 
 - **Translate missing keys** translates the keys each chosen language lacks or
   leaves empty, as [`translate`](/commands/translate) does, with the progress of
-  each file. Each file is written as soon as it is done.
+  each file. Each file is written as soon as it is done. A run that stops
+  half-way keeps its finished batches in the same
+  [checkpoint](/commands/translate#resuming): translate the same languages again
+  to go on after them.
 - **Review translations** has the model score the translations of the chosen
   languages, as [`review`](/commands/review) does, and lists those below the
   minimum score with the model's issues and a suggestion. Accept, reject or edit
@@ -104,8 +107,11 @@ once more.
 
 Requests run in the background: the window stays responsive. A request that
 fails and is [made again](/guide/configuration#time-limits) is shown with its
-reason. **Cancel** stops a run at once, even while a request is waiting for its
-answer, which the provider may still bill. What was written stays.
+reason, and so is one that
+[waits for a quota](/guide/configuration#rate-limits-and-quotas), with the time
+left. **Cancel** stops a run at once, even during such a wait or while a request
+is waiting for its answer, which the provider may still bill. What was written
+stays.
 
 ## Settings
 

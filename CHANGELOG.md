@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 Each release has a section, named after its version, which becomes the notes of
 its GitHub release.
 
+## 2.2.0
+
+### Features
+
+- Any service with an OpenAI-compatible API can be used, such as a gateway, a
+  local model or another provider: `ai.base_url` sets its root, with any model
+  name. See
+  [OpenAI-compatible providers](https://ndnci.github.io/translify/providers/openai-compatible).
+  No key is sent there unless `ai.api_key_env` names one.
+- `ai.check_models: false` skips the check of `/models` before a run, and
+  `ai.extra_body` adds fields to the requests, such as `reasoning_effort: none`.
+- `ai.wait_on_rate_limit` makes `translate`, `review` and the desktop application
+  wait until a rate limit or a quota resets, even hours later, and go on by
+  themselves. They show why, the time left, the time of the next attempt and the
+  translations done and left. `ai.max_rate_limit_wait` limits the wait, 6 hours
+  by default.
+- The desktop application saves each translated batch in the checkpoint of
+  `translate`: a run that was cancelled or failed goes on after its last batch.
+
+### Bug Fixes
+
+- A request is never made again before the time given by `Retry-After`, which may
+  now be a date too. It was shortened to a minute, which wasted the retries. When
+  the wait is longer and `ai.wait_on_rate_limit` is off, the run stops at once and
+  says when the limit resets.
+- An account without credit that answers HTTP 429 (`insufficient_quota`) is no
+  longer tried again.
+
 ## 2.1.0
 
 ### Features
