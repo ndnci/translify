@@ -160,7 +160,7 @@ extraction:
 
 ai:
   provider: openrouter
-  model: deepseek/deepseek-v4-flash
+  model: deepseek/deepseek-v4.1-flash
 ```
 
 The schema line gives completion and validation in editors with a YAML language
@@ -235,7 +235,7 @@ translify review --lang fr
 
 Set `ai.provider` and `ai.model` in the configuration and the provider's API key
 (`OPENAI_API_KEY` or `OPENROUTER_API_KEY`) in the environment or `.env`. We
-recommend `deepseek/deepseek-v4-flash` through OpenRouter for the lowest-cost
+recommend `deepseek/deepseek-v4.1-flash` through OpenRouter for the lowest-cost
 default, or `gpt-5.6-luna` when calling OpenAI directly. Model prices change, so
 benchmark both against a representative translation catalog before
 standardizing.

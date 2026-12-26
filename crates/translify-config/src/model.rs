@@ -356,7 +356,7 @@ pub struct Ai {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
     /// The model: `gpt-5.6-luna` with OpenAI, any slug of openrouter.ai/models with
-    /// OpenRouter, such as `deepseek/deepseek-v4-flash`, any name the API of `base_url` knows.
+    /// OpenRouter, such as `deepseek/deepseek-v4.1-flash`, any name the API of `base_url` knows.
     pub model: String,
     /// The environment variable holding the API key; by default `OPENAI_API_KEY` or
     /// `OPENROUTER_API_KEY`. With `base_url` there is no default: no key is sent without it.

@@ -273,7 +273,7 @@ The provider and model used by [`translate`](/commands/translate),
 | `max_rate_limit_wait` | integer, 1 to 2678400  | `21600`        | The longest of these waits for one request, in seconds                                           |
 
 For the lowest cost with OpenRouter, start with `provider: openrouter` and
-`model: deepseek/deepseek-v4-flash`. See [Choosing an AI model](./models). For
+`model: deepseek/deepseek-v4.1-flash`. See [Choosing an AI model](./models). For
 any other service, such as a gateway or a local model, see
 [OpenAI-compatible providers](/providers/openai-compatible).
 

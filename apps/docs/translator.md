@@ -15,9 +15,9 @@ pageClass: translator-page
   <BrowserTranslator />
 </ClientOnly>
 
-The playground starts with `deepseek/deepseek-v4-flash`, Translify's recommended
-low-cost OpenRouter model. You can replace the slug with any model available to
-your OpenRouter account.
+The playground starts with `deepseek/deepseek-v4.1-flash`, Translify's
+recommended low-cost OpenRouter model. You can replace the slug with any model
+available to your OpenRouter account.
 
 The language selectors reuse Translify's complete bundled language registry.
 They show each language's native name, international name, and code while

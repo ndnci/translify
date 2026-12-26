@@ -7,22 +7,21 @@ messages before moving to a larger model.
 
 ## Recommended defaults
 
-### OpenRouter: DeepSeek V4 Flash
+### OpenRouter: DeepSeek V4.1 Flash
 
-Use `deepseek/deepseek-v4-flash` when cost is the priority:
+Use `deepseek/deepseek-v4.1-flash` when cost is the priority:
 
 ```yaml
 ai:
   provider: openrouter
-  model: deepseek/deepseek-v4-flash
+  model: deepseek/deepseek-v4.1-flash
 ```
 
 with the key in `OPENROUTER_API_KEY`.
 
-OpenRouter describes DeepSeek V4 Flash as an efficiency-optimized,
-high-throughput model with strong performance and a one-million-token context
-window. Its price depends on the routed provider and current discounts; use the
-[live OpenRouter model page](https://openrouter.ai/deepseek/deepseek-v4-flash)
+DeepSeek V4.1 Flash is a low-cost model with a one-million-token context window.
+Its price depends on the routed provider and current discounts; use the
+[live OpenRouter model page](https://openrouter.ai/deepseek/deepseek-v4.1-flash)
 instead of copying a price into long-lived configuration.
 
 This is also the default model shown in the browser translator.

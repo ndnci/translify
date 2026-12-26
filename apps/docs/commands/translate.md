@@ -134,11 +134,11 @@ And the [global options](./#global-options).
 ```yaml
 ai:
   provider: openrouter
-  model: deepseek/deepseek-v4-flash
+  model: deepseek/deepseek-v4.1-flash
   temperature: 0
   batch_size: 50
   verify: true
-  verify_model: deepseek/deepseek-v4-flash
+  verify_model: deepseek/deepseek-v4.1-flash
   values_only: true
 ```
 

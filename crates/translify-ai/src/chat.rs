@@ -20,7 +20,7 @@ use crate::wait::{Clock, Pause, RateLimits, SystemClock, jitter, retry_after};
 /// A chat completion to request.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ChatRequest {
-    /// The model's identifier, such as `gpt-5.6-luna` or `deepseek/deepseek-v4-flash`.
+    /// The model's identifier, such as `gpt-5.6-luna` or `deepseek/deepseek-v4.1-flash`.
     pub model: String,
     /// Sampling temperature.
     pub temperature: f64,

@@ -83,7 +83,7 @@ ai:
   batch_size: 50
 ```
 
-With OpenRouter, Translify recommends `deepseek/deepseek-v4-flash`; see the
+With OpenRouter, Translify recommends `deepseek/deepseek-v4.1-flash`; see the
 [model guide](/guide/models).
 
 ## Options

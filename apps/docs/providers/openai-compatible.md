@@ -83,7 +83,7 @@ the current models and fields.
 ai:
   base_url: https://ai-gateway.vercel.sh/v1
   api_key_env: AI_GATEWAY_API_KEY
-  model: deepseek/deepseek-v4-flash # a creator/model slug of the gateway
+  model: deepseek/deepseek-v4.1-flash # a creator/model slug of the gateway
   wait_on_rate_limit: true
   extra_body:
     reasoning_effort: none
@@ -91,11 +91,12 @@ ai:
 
 With a
 [Token Pass](https://vercel.com/docs/ai-gateway/token-pass/models-and-routing),
-create the key with **Restrict to Token Pass only**. Such a key gets HTTP 429
-until the 5-hour window resets, which `wait_on_rate_limit` waits for, and HTTP
-403 once the monthly allowance is used up, which stops the run. With any other
-key, the gateway itself goes on with your paid credits when the pass runs out:
-Translify cannot see it.
+create the key with **Restrict to Token Pass only**, and use one of the models
+the pass covers, such as `deepseek/deepseek-v4.1-flash`: any other one answers
+HTTP 403. Such a key gets HTTP 429 until the 5-hour window resets, which
+`wait_on_rate_limit` waits for, and HTTP 403 once the monthly allowance is used
+up, which stops the run. With any other key, the gateway itself goes on with
+your paid credits when the pass runs out: Translify cannot see it.
 
 ### LiteLLM
 

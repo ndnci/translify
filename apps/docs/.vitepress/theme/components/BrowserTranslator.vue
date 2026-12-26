@@ -38,7 +38,7 @@ const languageByCode = new Map(languageOptions.map((language) => [language.code,
 const apiKey = ref('');
 const rememberKey = ref(false);
 const showKey = ref(false);
-const model = ref('deepseek/deepseek-v4-flash');
+const model = ref('deepseek/deepseek-v4.1-flash');
 const sourceLanguage = ref('auto');
 const targetLanguage = ref('fr');
 const sourceText = ref('');

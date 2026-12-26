@@ -23,6 +23,8 @@ its GitHub release.
   by default.
 - The desktop application saves each translated batch in the checkpoint of
   `translate`: a run that was cancelled or failed goes on after its last batch.
+- The documentation recommends `deepseek/deepseek-v4.1-flash` for a low cost, in
+  place of `deepseek/deepseek-v4-flash`. The browser translator starts with it.
 
 ### Bug Fixes
 

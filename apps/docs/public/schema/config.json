@@ -614,7 +614,7 @@
           ]
         },
         "model": {
-          "description": "The model: `gpt-5.6-luna` with OpenAI, any slug of openrouter.ai/models with\nOpenRouter, such as `deepseek/deepseek-v4-flash`, any name the API of `base_url` knows.",
+          "description": "The model: `gpt-5.6-luna` with OpenAI, any slug of openrouter.ai/models with\nOpenRouter, such as `deepseek/deepseek-v4.1-flash`, any name the API of `base_url` knows.",
           "type": "string",
           "default": "gpt-5.6-luna"
         },
