@@ -22,6 +22,7 @@ gpui
 Hebr
 Hinnant
 Hotfixes
+httpdate
 HUSEYNOV
 indexmap
 interp
@@ -34,6 +35,7 @@ libfreetype
 libwayland
 libxcb
 libxkbcommon
+LITELLM
 LOCALAPPDATA
 lookarounds
 Mand
@@ -48,6 +50,7 @@ openrouter
 peekable
 prepaint
 quasis
+qwen
 Rohg
 rposition
 rustls
@@ -70,6 +73,7 @@ Talysh
 Thaa
 thiserror
 translify
+tzdb
 tzip
 unflatten
 Unflattens

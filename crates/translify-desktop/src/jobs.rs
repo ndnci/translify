@@ -10,32 +10,35 @@ use std::sync::{Arc, Mutex};
 use anyhow::Context as _;
 use indexmap::IndexMap;
 use translify_ai::review::{self, Issue, ReviewCache, ReviewOptions, ReviewProgress, ReviewReport, Suggestion};
-use translify_ai::{Chat, ChatRequest, ChatResponse, Error, FileProgress, Progress, TranslateJob, TranslateOptions};
-use translify_config::Ai;
+use translify_ai::{
+    CHECKPOINT_FILE, Chat, ChatRequest, ChatResponse, Checkpoint, Error, FileProgress, Progress, TranslateJob, TranslateOptions,
+};
+use translify_config::{Ai, Config};
 use translify_core::catalog::{self, CatalogFile, Plan, References};
 
-/// The provider, the model, and whether the API key is there.
+/// The provider, the model, and the state of the API key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Provider {
-    /// `openai` or `openrouter`.
-    pub name: &'static str,
+    /// `openai`, `openrouter`, or the host of `ai.base_url`.
+    pub name: String,
     /// The model.
     pub model: String,
-    /// The environment variable of the API key.
-    pub variable: String,
-    /// Whether that variable is set, in the environment or the project's `.env` files.
-    pub has_key: bool,
+    /// The environment variable of the API key; `None` for a service used without a key.
+    pub variable: Option<String>,
+    /// Whether requests can be made: that variable is set, in the environment or the project's
+    /// `.env` files, or no key is used.
+    pub ready: bool,
 }
 
 impl Provider {
     /// The AI settings of the project at `root`.
     pub fn of(root: &Path, ai: &Ai) -> Provider {
-        let variable = ai.key_variable().to_owned();
+        let variable = ai.key_variable();
         Provider {
-            name: ai.provider.name(),
+            name: ai.provider_name().to_owned(),
             model: ai.model.clone(),
-            has_key: translify_config::env::var(root, &variable).is_some(),
-            variable,
+            ready: variable.is_none_or(|variable| translify_config::env::var(root, variable).is_some()),
+            variable: variable.map(str::to_owned),
         }
     }
 }
@@ -64,23 +67,30 @@ impl Chat for Cancellable<'_> {
         // An answer received after Cancel is dropped too: nothing more is written.
         if self.cancel.load(Ordering::Relaxed) { Err(Error::Cancelled) } else { Ok(response) }
     }
+
+    fn progress(&self, done: usize, total: usize) {
+        self.chat.progress(done, total);
+    }
 }
 
-/// The state of a run that shows its retries.
+/// The state of a run that shows its retries and its waits.
 pub trait Retrying: Send + 'static {
-    /// Shows a request about to be made again.
+    /// Shows a request about to be made again, now or once a rate limit resets.
     fn retrying(&mut self, retry: String);
 }
 
 /// Ties `chat` to a run: setting `cancel` ends the request in progress, its waits and its
-/// retries, which are shown in `state`.
+/// retries, which are shown in `state` with the waits for rate limits.
 pub fn connect<S: Retrying>(chat: translify_ai::HttpChat, cancel: &Arc<AtomicBool>, state: &Arc<Mutex<S>>) -> translify_ai::HttpChat {
-    let state = state.clone();
-    chat.with_cancel(cancel.clone()).on_retry(move |retry| {
+    let show = |state: &Arc<Mutex<S>>, text: String| {
         if let Ok(mut state) = state.lock() {
-            state.retrying(retry.to_string());
+            state.retrying(text);
         }
-    })
+    };
+    let (retried, paused) = (state.clone(), state.clone());
+    chat.with_cancel(cancel.clone())
+        .on_retry(move |retry| show(&retried, retry.to_string()))
+        .on_pause(move |pause| show(&paused, pause.to_string()))
 }
 
 /// The files to translate into `languages`: each one's keys missing or empty, with the source
@@ -107,7 +117,7 @@ pub struct TranslateState {
     pub written: Vec<String>,
     /// Files that could not be written, or keys left out.
     pub warnings: Vec<String>,
-    /// The request being made again, until an answer comes.
+    /// The request being made again or waiting for a rate limit, until an answer comes.
     pub retry: Option<String>,
     /// The end: the number of keys translated, or why it stopped.
     pub finished: Option<Result<usize, String>>,
@@ -119,13 +129,30 @@ impl Retrying for TranslateState {
     }
 }
 
+/// The checkpoint of a run on `files` into `languages`: the saved one when it is of the same run,
+/// or a new one, with a warning in `state` when it replaces another. The same file and the same
+/// rules as `translify translate`.
+pub fn checkpoint(root: &Path, config: &Config, files: &[CatalogFile], languages: &[String], state: &Mutex<TranslateState>) -> Checkpoint {
+    let path = root.join(CHECKPOINT_FILE);
+    let signature = translify_cli::translate::signature(config, files, languages, None, false);
+    if let Some(saved) = Checkpoint::resume(&path, &signature) {
+        return saved;
+    }
+    if let (Some(_), Ok(mut state)) = (Checkpoint::summary(&path), state.lock()) {
+        state.warnings.push("The saved checkpoint belonged to another run or configuration: this one started over.".into());
+    }
+    Checkpoint::new(path, signature)
+}
+
 /// Translates `jobs` with `chat`, writing each catalog as soon as its last batch is translated.
-/// Progress goes to `state`; setting `cancel` stops the run, at once with a chat of [`connect`].
+/// Every batch is saved in `checkpoint`, so that a run stopped half-way is resumed. Progress goes
+/// to `state`; setting `cancel` stops the run, at once with a chat of [`connect`].
 pub fn translate(
     root: &Path,
     chat: &dyn Chat,
     options: &TranslateOptions,
     jobs: &[TranslateJob],
+    checkpoint: &mut Checkpoint,
     cancel: &AtomicBool,
     state: &Mutex<TranslateState>,
 ) {
@@ -154,7 +181,7 @@ pub fn translate(
             });
         }
     };
-    let result = translify_ai::translate(&chat, options, jobs, None, &mut on_progress);
+    let result = translify_ai::translate(&chat, options, jobs, Some(checkpoint), &mut on_progress);
     let finished = result.map(|results| results.iter().map(|result| result.translations.len()).sum()).map_err(|error| error.to_string());
     update(&mut |state| {
         state.retry = None;
@@ -196,7 +223,7 @@ pub struct ReviewState {
     pub warnings: Vec<String>,
     /// The end: the report, or why it stopped.
     pub finished: Option<Result<ReviewReport, String>>,
-    /// The request being made again, until an answer comes.
+    /// The request being made again or waiting for a rate limit, until an answer comes.
     pub retry: Option<String>,
 }
 
@@ -360,7 +387,8 @@ mod tests {
         );
         let state = Mutex::new(TranslateState::default());
         let options = TranslateOptions::from_config(&workspace.config.ai, "en");
-        translate(dir.path(), &shouting(), &options, &jobs, &AtomicBool::new(false), &state);
+        let mut checkpoint = checkpoint(dir.path(), &workspace.config, &workspace.files, &["fr".into(), "de".into()], &state);
+        translate(dir.path(), &shouting(), &options, &jobs, &mut checkpoint, &AtomicBool::new(false), &state);
         let state = state.into_inner().unwrap();
         assert_eq!(state.finished, Some(Ok(3)));
         assert_eq!(state.written, ["messages/de.json", "messages/fr.json"]);
@@ -440,7 +468,8 @@ mod tests {
         let cancel = AtomicBool::new(true);
         let state = Mutex::new(TranslateState::default());
         let chat = shouting();
-        translate(dir.path(), &chat, &TranslateOptions::from_config(&workspace.config.ai, "en"), &jobs, &cancel, &state);
+        let mut checkpoint = checkpoint(dir.path(), &workspace.config, &workspace.files, &["fr".into(), "de".into()], &state);
+        translate(dir.path(), &chat, &TranslateOptions::from_config(&workspace.config.ai, "en"), &jobs, &mut checkpoint, &cancel, &state);
         assert_eq!(state.into_inner().unwrap().finished, Some(Err("Cancelled.".into())));
         assert!(chat.requests().is_empty());
         assert_eq!(std::fs::read_to_string(dir.path().join("messages/fr.json")).unwrap(), "{\n  \"a\": \"Bonjour\"\n}\n");
@@ -465,7 +494,8 @@ mod tests {
             let jobs = [TranslateJob { language: "fr".into(), file: "messages/fr.json".into(), entries }];
             let (root, options) = (dir.path().to_path_buf(), options.clone());
             let (thread_state, thread_cancel) = (state.clone(), cancel.clone());
-            let run = std::thread::spawn(move || translate(&root, &chat, &options, &jobs, &thread_cancel, &thread_state));
+            let mut checkpoint = checkpoint(&root, &workspace.config, &workspace.files, &["fr".into()], &state);
+            let run = std::thread::spawn(move || translate(&root, &chat, &options, &jobs, &mut checkpoint, &thread_cancel, &thread_state));
 
             let start = Instant::now();
             let waited = |done: &dyn Fn() -> bool| {
@@ -485,6 +515,67 @@ mod tests {
             assert_eq!((&state.finished, &state.retry), (&Some(Err("Cancelled.".into())), &None));
             assert_eq!(server.requests(), 1, "no retry after Cancel");
         }
+    }
+
+    #[test]
+    fn a_run_cancelled_during_a_long_wait_resumes_after_its_last_batch() {
+        let dir = project(&[
+            (".translify/config.yml", "ai:\n  batch_size: 1\n  wait_on_rate_limit: true\n"),
+            ("messages/en.json", "{\"a\":\"A\",\"b\":\"B\",\"c\":\"C\"}"),
+            ("messages/fr.json", "{}"),
+        ]);
+        let workspace = Workspace::load(dir.path());
+        let languages = ["fr".to_owned()];
+        let jobs = translate_jobs(&workspace.files, "en", &languages).unwrap();
+        let options = TranslateOptions::from_config(&workspace.config.ai, "en");
+        let answer = |body: &Value| {
+            let prompt = body["messages"][1]["content"].as_str().unwrap();
+            Reply::Completion(prompt[prompt.find("\n\n").unwrap()..].trim().to_owned())
+        };
+        let run = |server: &FakeServer, cancel_when_waiting: bool| {
+            let state = Arc::new(Mutex::new(TranslateState::default()));
+            let cancel = Arc::new(AtomicBool::new(false));
+            let limits = translify_ai::RateLimits::waiting_up_to(Duration::from_secs(21_600));
+            let chat = HttpChat::new(translify_config::Provider::OpenAi, "key").with_base_url(server.url()).with_rate_limits(limits);
+            let chat = connect(chat, &cancel, &state);
+            let shown = Mutex::new(None);
+            let mut checkpoint = checkpoint(dir.path(), &workspace.config, &workspace.files, &languages, &state);
+            std::thread::scope(|scope| {
+                if cancel_when_waiting {
+                    scope.spawn(|| {
+                        let start = Instant::now();
+                        while start.elapsed() < Duration::from_secs(10) && shown.lock().unwrap().is_none() {
+                            std::thread::sleep(Duration::from_millis(5));
+                            shown.lock().unwrap().clone_from(&state.lock().unwrap().retry);
+                        }
+                        cancel.store(true, Ordering::Relaxed);
+                    });
+                }
+                translate(dir.path(), &chat, &options, &jobs, &mut checkpoint, &cancel, &state);
+            });
+            (state.lock().unwrap().clone(), shown.into_inner().unwrap())
+        };
+
+        let limited = FakeServer::start(move |number, body| match number {
+            1 => answer(body),
+            _ => Reply::HttpWith(429, ("retry-after", "18000".into()), "quota".into()),
+        })
+        .unwrap();
+        let (state, shown) = run(&limited, true);
+        assert_eq!(state.finished, Some(Err("Cancelled.".into())));
+        let shown = shown.unwrap();
+        assert!(shown.starts_with("openai answered HTTP 429: quota: trying again at "), "{shown}");
+        assert!(shown.ends_with(", in 5 h (1 of 3 done, 2 left)"), "{shown}");
+        assert_eq!(limited.requests(), 2);
+
+        let answering = FakeServer::start(move |_, body| answer(body)).unwrap();
+        assert_eq!(run(&answering, false).0.finished, Some(Ok(3)));
+        assert_eq!(answering.requests(), 2, "the first batch is not translated again");
+        assert!(!dir.path().join(CHECKPOINT_FILE).exists());
+
+        // The checkpoint of another run is not mixed in, and its loss is told.
+        Checkpoint::new(dir.path().join(CHECKPOINT_FILE), "another").save().unwrap();
+        assert_eq!(run(&answering, false).0.warnings.len(), 1);
     }
 
     #[test]
@@ -519,9 +610,11 @@ mod tests {
         let dir = project(&[(".env", "TRANSLIFY_DESKTOP_TEST_KEY=x\n")]);
         let ai = Ai { api_key_env: Some("TRANSLIFY_DESKTOP_TEST_KEY".into()), ..Ai::default() };
         let provider = Provider::of(dir.path(), &ai);
-        assert!(provider.has_key);
-        assert_eq!((provider.name, provider.variable.as_str()), ("openai", "TRANSLIFY_DESKTOP_TEST_KEY"));
+        assert!(provider.ready);
+        assert_eq!((provider.name.as_str(), provider.variable.as_deref()), ("openai", Some("TRANSLIFY_DESKTOP_TEST_KEY")));
         let missing = Provider::of(dir.path(), &Ai { api_key_env: Some("TRANSLIFY_DESKTOP_TEST_UNSET".into()), ..Ai::default() });
-        assert!(!missing.has_key);
+        assert!(!missing.ready);
+        let local = Provider::of(dir.path(), &Ai { base_url: Some("http://localhost:11434/v1".into()), ..Ai::default() });
+        assert_eq!((local.name.as_str(), local.variable, local.ready), ("localhost:11434", None, true));
     }
 }

@@ -10,7 +10,7 @@ TypeScript, which also installs the command.
 | ------------------- | -------------------------------------------------------------------------------------------------- |
 | `translify-config`  | Reading `.translify/config.yml` and `.env`, the JSON Schema, converting Translify 1 configurations |
 | `translify-core`    | Finding files, extracting keys and hardcoded text (with oxc), catalogs, checks and fixes           |
-| `translify-ai`      | OpenAI and OpenRouter requests: translating catalogs, reviewing translations                       |
+| `translify-ai`      | OpenAI-compatible requests: translating catalogs, reviewing translations                           |
 | `translify-cli`     | The `translify` command: options, output, reports, the studio and `upgrade`                        |
 | `translify-desktop` | The desktop application (GPUI), on top of the other crates                                         |
 

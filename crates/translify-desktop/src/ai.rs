@@ -149,12 +149,12 @@ impl AiView {
     fn check_key(&mut self, cx: &mut Context<Self>) {
         let workspace = self.workspace.read(cx);
         self.provider = Provider::of(&workspace.root, &workspace.config.ai);
-        let text = if self.provider.has_key {
-            format!("{} is set: AI is ready.", self.provider.variable)
-        } else {
-            format!("{} is still not set.", self.provider.variable)
+        let text = match &self.provider.variable {
+            None => format!("{} is used without an API key: AI is ready.", self.provider.name),
+            Some(variable) if self.provider.ready => format!("{variable} is set: AI is ready."),
+            Some(variable) => format!("{variable} is still not set."),
         };
-        cx.emit(if self.provider.has_key { Notice::info(text) } else { Notice::error(text) });
+        cx.emit(if self.provider.ready { Notice::info(text) } else { Notice::error(text) });
         cx.notify();
     }
 
@@ -192,10 +192,11 @@ impl AiView {
         let options = TranslateOptions::from_config(&workspace.config.ai, &default_language);
         let root = workspace.root.clone();
         let state = Arc::new(Mutex::new(TranslateState::default()));
+        let mut checkpoint = jobs::checkpoint(&root, &workspace.config, &workspace.files, &languages, &state);
         let cancel = Arc::new(AtomicBool::new(false));
         let chat = jobs::connect(chat, &cancel, &state);
         let (thread_state, thread_cancel) = (state.clone(), cancel.clone());
-        std::thread::spawn(move || jobs::translate(&root, &chat, &options, &jobs, &thread_cancel, &thread_state));
+        std::thread::spawn(move || jobs::translate(&root, &chat, &options, &jobs, &mut checkpoint, &thread_cancel, &thread_state));
         self.translated = None;
         self.run = Some(Run::Translate { state, cancel });
         self.poll_soon(cx);
@@ -267,7 +268,10 @@ impl AiView {
                         self.provider.model,
                         plural(written, "file", "files")
                     ),
-                    Err(error) => format!("The translation stopped: {error} {} written before.", plural(written, "file was", "files were")),
+                    Err(error) => format!(
+                        "The translation stopped: {error} {} written before. The finished batches are saved: translate the same languages again to go on after them.",
+                        plural(written, "file was", "files were")
+                    ),
                 };
                 for warning in &state.warnings {
                     text.push('\n');
@@ -378,8 +382,9 @@ impl AiView {
 
     fn provider_card(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let provider = &self.provider;
-        let key = if provider.has_key {
-            badge(theme.success, "check", format!("{} is set", provider.variable)).into_any_element()
+        let key = if provider.ready {
+            let text = provider.variable.as_ref().map_or_else(|| "No API key is used".to_owned(), |variable| format!("{variable} is set"));
+            badge(theme.success, "check", text).into_any_element()
         } else {
             div()
                 .id("missing-key")
@@ -395,7 +400,8 @@ impl AiView {
                 .child(icon("alert", 1., theme.danger.fg))
                 .child(div().flex_1().min_w(px(0.)).child(format!(
                     "The {} API key is missing: set the environment variable {} in the shell that starts Translify, or in the project's .env file, then check again.",
-                    provider.name, provider.variable
+                    provider.name,
+                    provider.variable.as_deref().unwrap_or_default()
                 )))
                 .into_any_element()
         };
@@ -420,9 +426,9 @@ impl AiView {
                     .flex()
                     .flex_wrap()
                     .gap(rems(1.5))
-                    .child(field("Provider", provider.name.to_owned(), cx))
+                    .child(field("Provider", provider.name.clone(), cx))
                     .child(field("Model", provider.model.clone(), cx))
-                    .child(field("API key variable", provider.variable.clone(), cx)),
+                    .child(field("API key variable", provider.variable.clone().unwrap_or_else(|| "none".to_owned()), cx)),
             )
             .child(key)
             .child(ui::small("The provider and model are the ai settings of .translify/config.yml: change them in Settings.", cx))
@@ -466,8 +472,8 @@ impl AiView {
                         button("translate", format!("Translate {}", plural(total, "key", "keys")))
                             .primary()
                             .icon("play")
-                            .disabled(total == 0 || self.running() || !self.provider.has_key)
-                            .description(if self.provider.has_key { "Send the keys to the model" } else { "Set the API key first" })
+                            .disabled(total == 0 || self.running() || !self.provider.ready)
+                            .description(if self.provider.ready { "Send the keys to the model" } else { "Set the API key first" })
                             .on_click(cx.listener(|view, _, _, cx| view.start_translate(cx))),
                     )
                     .when(running, |el| el.child(self.cancel_button("cancel-translate", cx))),
@@ -532,8 +538,8 @@ impl AiView {
                         button("review", "Review")
                             .primary()
                             .icon("play")
-                            .disabled(self.review.is_empty() || self.running() || !self.provider.has_key)
-                            .description(if self.provider.has_key { "Send the translations to the model" } else { "Set the API key first" })
+                            .disabled(self.review.is_empty() || self.running() || !self.provider.ready)
+                            .description(if self.provider.ready { "Send the translations to the model" } else { "Set the API key first" })
                             .on_click(cx.listener(|view, _, _, cx| view.start_review(cx))),
                     )
                     .when(running, |el| el.child(self.cancel_button("cancel-review", cx))),

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "2.1.0"
+version = "2.2.0"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT"
@@ -33,8 +33,10 @@ anyhow = "1.0"
 clap = { version = "4.6", features = ["derive"] }
 fancy-regex = "0.21"
 globset = "0.4"
+httpdate = "1.0"
 ignore = "0.4"
 indexmap = { version = "2.14", features = ["serde"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 oxc_allocator = "0.162"
 oxc_ast = "0.162"
 oxc_ast_visit = "0.162"

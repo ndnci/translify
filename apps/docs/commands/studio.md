@@ -37,7 +37,9 @@ The catalog view lets you:
 ## Requirements
 
 Editing works without AI. The AI actions need the provider's API key in the
-environment or `.env`, as [`translate`](./translate) does.
+environment or `.env`, as [`translate`](./translate) does. When a rate limit or
+a quota lasts more than a minute, the page shows when it resets instead of
+waiting, even with `ai.wait_on_rate_limit`.
 
 ## Options
 

@@ -153,10 +153,47 @@ pub fn validate(config: &Config) -> Vec<Problem> {
     if !(1..=1800).contains(&config.ai.request_timeout) {
         fail("ai.request_timeout", "must be between 1 and 1800 seconds".into());
     }
+    if !(1..=2_678_400).contains(&config.ai.max_rate_limit_wait) {
+        fail("ai.max_rate_limit_wait", "must be between 1 and 2678400 seconds (31 days)".into());
+    }
     if config.ai.model.trim().is_empty() {
         fail("ai.model", "must not be empty".into());
     }
+    if let Some(problem) = config.ai.base_url.as_deref().and_then(base_url_problem) {
+        fail("ai.base_url", problem.into());
+    }
+    for (field, value) in &config.ai.extra_body {
+        match field.as_str() {
+            "model" | "messages" | "stream" | "n" => fail(&format!("ai.extra_body.{field}"), "is set by Translify".into()),
+            "temperature" if !value.is_null() => {
+                fail("ai.extra_body.temperature", "is set by ai.temperature: only null, to leave it out, is accepted here".into());
+            }
+            "response_format" if !value.is_null() => {
+                fail("ai.extra_body.response_format", "is set by Translify: only null, to leave it out, is accepted here".into());
+            }
+            _ => {}
+        }
+    }
     problems
+}
+
+/// Why `url` cannot be the root of an API. The URL is not repeated: it may hold a password.
+fn base_url_problem(url: &str) -> Option<&'static str> {
+    let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else {
+        return Some("must start with https:// or http://");
+    };
+    let host = rest.split('/').next().unwrap_or_default();
+    if host.is_empty() || host.starts_with(':') {
+        Some("needs a host, such as https://api.example.com/v1")
+    } else if host.contains('@') {
+        Some("must not hold a user or a password: name the variable of the API key in ai.api_key_env")
+    } else if url.contains(|c: char| c.is_whitespace() || c.is_control() || c == '?' || c == '#') {
+        Some("must not hold spaces, `?` or `#`")
+    } else if url.trim_end_matches('/').ends_with("/chat/completions") {
+        Some("must be the root of the API, without /chat/completions")
+    } else {
+        None
+    }
 }
 
 /// Group matchers may be plain substrings: only patterns that look like regular expressions
@@ -196,7 +233,7 @@ mod tests {
         assert_eq!(parse_text("# yaml-language-server: $schema=x\n\n").unwrap(), Config::default());
         let config = Config::default();
         assert_eq!(config.translations.default_language, "en");
-        assert_eq!(config.ai.key_variable(), "OPENAI_API_KEY");
+        assert_eq!(config.ai.key_variable(), Some("OPENAI_API_KEY"));
     }
 
     #[test]
@@ -212,7 +249,7 @@ mod tests {
         assert_eq!(config.translations.split.groups[1].matchers(), ["^auth"]);
         assert_eq!(config.routing.locale_cookie, LocaleCookie::Disabled(false));
         assert!(matches!(config.routing.pathnames["/about"], crate::model::Pathname::Localized(_)));
-        assert_eq!(config.ai.key_variable(), "OPENROUTER_API_KEY");
+        assert_eq!(config.ai.key_variable(), Some("OPENROUTER_API_KEY"));
         assert_eq!(config.extraction, crate::model::Extraction::default());
     }
 
@@ -242,6 +279,63 @@ mod tests {
         assert_eq!(
             paths,
             ["routing.locale_cookie", "extraction.ignored_patterns", "ai.temperature", "ai.batch_size", "ai.request_timeout"]
+        );
+    }
+
+    #[test]
+    fn reads_an_openai_compatible_endpoint() {
+        let ai = parse_text(
+            "ai:\n  base_url: http://localhost:11434/v1/\n  model: qwen3:8b\n  check_models: false\n  wait_on_rate_limit: true\n  \
+             max_rate_limit_wait: 18000\n  extra_body:\n    reasoning_effort: none\n    options: {num_ctx: 8192, tags: [a]}\n    temperature: null\n",
+        )
+        .unwrap()
+        .ai;
+        assert_eq!((ai.provider_name(), ai.model.as_str(), ai.check_models), ("localhost:11434", "qwen3:8b", false));
+        assert_eq!((ai.wait_on_rate_limit, ai.max_rate_limit_wait), (true, 18_000));
+        assert_eq!(ai.key_variable(), None, "the key of OpenAI is not for another service");
+        assert_eq!(
+            serde_json::Value::Object(ai.extra_body),
+            serde_json::json!({"reasoning_effort": "none", "options": {"num_ctx": 8192, "tags": ["a"]}, "temperature": null})
+        );
+        let ai = parse_text("ai:\n  base_url: https://gateway.example.com/v1\n  api_key_env: GATEWAY_KEY\n").unwrap().ai;
+        assert_eq!((ai.provider_name(), ai.key_variable()), ("gateway.example.com", Some("GATEWAY_KEY")));
+    }
+
+    #[test]
+    fn refuses_what_would_break_the_requests() {
+        let problems = |text: &str| match parse_text(text) {
+            Err(Error::Invalid { problems, .. }) => problems.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            other => panic!("{text}: {other:?}"),
+        };
+        for url in [
+            "localhost:11434/v1",
+            "ftp://a/v1",
+            "https://",
+            "https:///v1",
+            "https://user:secret@a/v1",
+            "https://a/v1?key=secret",
+            "'https://a b/v1'",
+            "https://a/v1/chat/completions",
+        ] {
+            let problems = problems(&format!("ai:\n  base_url: {url}\n"));
+            assert!(problems.len() == 1 && problems[0].starts_with("ai.base_url: "), "{url}: {problems:?}");
+            assert!(!problems[0].contains("secret"), "{problems:?}");
+        }
+        let fields = problems(
+            "ai:\n  max_rate_limit_wait: 0\n  extra_body: {model: x, messages: [], stream: true, n: 2, temperature: 1, response_format: {type: text}, seed: 1}\n",
+        );
+        let fields: Vec<&str> = fields.iter().filter_map(|problem| problem.split(':').next()).collect();
+        assert_eq!(
+            fields,
+            [
+                "ai.max_rate_limit_wait",
+                "ai.extra_body.model",
+                "ai.extra_body.messages",
+                "ai.extra_body.stream",
+                "ai.extra_body.n",
+                "ai.extra_body.temperature",
+                "ai.extra_body.response_format"
+            ]
         );
     }
 

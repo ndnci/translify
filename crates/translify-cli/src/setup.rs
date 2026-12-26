@@ -48,6 +48,7 @@ extraction:
 # environment or a .env file, never from this file.
 ai:
   provider: openai # openai or openrouter
+  # base_url: http://localhost:11434/v1 # any other OpenAI-compatible API, with api_key_env
   model: gpt-5.6-luna
   batch_size: 50
 "#;
@@ -175,10 +176,19 @@ pub fn check_config(start: &Path, config: Option<&Path>) -> anyhow::Result<ExitC
     report::field("Default language", &project.config.translations.default_language);
     report::field("Catalogs", project.config.translations.files.join(", "));
     report::field("Sources", project.config.source.include.join(", "));
-    report::field("AI", format!("{} {}", project.config.ai.provider.name(), project.config.ai.model));
-    let key = project.config.ai.key_variable();
-    let has_key = translify_config::env::var(&project.root, key).is_some();
-    report::field("API key", if has_key { format!("{key} is set") } else { format!("{key} is not set (translate and review need it)") });
+    let ai = &project.config.ai;
+    report::field("AI", format!("{} {}", ai.provider_name(), ai.model));
+    if let Some(base_url) = &ai.base_url {
+        report::field("AI endpoint", base_url);
+    }
+    report::field(
+        "API key",
+        match ai.key_variable() {
+            Some(key) if translify_config::env::var(&project.root, key).is_some() => format!("{key} is set"),
+            Some(key) => format!("{key} is not set (translate and review need it)"),
+            None => "none is sent: ai.api_key_env does not name one for ai.base_url".to_owned(),
+        },
+    );
     Ok(ExitCode::SUCCESS)
 }
 

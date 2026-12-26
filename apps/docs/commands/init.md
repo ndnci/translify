@@ -78,11 +78,12 @@ extraction:
 # environment or a .env file, never from this file.
 ai:
   provider: openai # openai or openrouter
+  # base_url: http://localhost:11434/v1 # any other OpenAI-compatible API, with api_key_env
   model: gpt-5.6-luna
   batch_size: 50
 ```
 
-With OpenRouter, Translify recommends `deepseek/deepseek-v4-flash`; see the
+With OpenRouter, Translify recommends `deepseek/deepseek-v4.1-flash`; see the
 [model guide](/guide/models).
 
 ## Options

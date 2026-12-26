@@ -23,7 +23,10 @@ translify check-config --config config/i18n.yml
   `translation:` for `translations:`, is an error with its line and column.
 - Values are in range: a non-empty default language, at least one catalog
   pattern, a split depth of 1 or more, a `batch_size` from 1 to 500, a
-  `request_timeout` from 1 to 1800, a `temperature` from 0 to 2.
+  `request_timeout` from 1 to 1800, a `max_rate_limit_wait` from 1 to 2678400, a
+  `temperature` from 0 to 2.
+- `ai.base_url` is the root of an HTTP API, without a password, and
+  `ai.extra_body` leaves out the fields that Translify sets.
 - Regular expressions (`ignored_patterns`, `custom_regex_patterns`,
   `ignore_filenames_matching`, split group matchers) compile.
 - Whether the variable of the API key is set, in the environment or `.env`

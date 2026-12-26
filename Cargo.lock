@@ -5724,10 +5724,12 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "translify-ai"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "globset",
+ "httpdate",
  "indexmap",
+ "jiff",
  "regex",
  "serde",
  "serde_json",
@@ -5740,7 +5742,7 @@ dependencies = [
 
 [[package]]
 name = "translify-cli"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anstream",
  "anstyle",
@@ -5758,7 +5760,7 @@ dependencies = [
 
 [[package]]
 name = "translify-config"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "fancy-regex",
  "indexmap",
@@ -5777,7 +5779,7 @@ dependencies = [
 
 [[package]]
 name = "translify-core"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "fancy-regex",
  "globset",
@@ -5801,7 +5803,7 @@ dependencies = [
 
 [[package]]
 name = "translify-desktop"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "gpui",

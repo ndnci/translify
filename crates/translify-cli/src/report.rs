@@ -3,10 +3,12 @@
 use std::fmt::Display;
 use std::io::{self, IsTerminal};
 use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
 
 use anstream::{eprint, eprintln, println};
 use anstyle::{AnsiColor, Style};
-use translify_ai::Retry;
+use translify_ai::{Pause, Retry};
 
 pub const ERROR: Style = AnsiColor::Red.on_default().bold();
 pub const WARNING: Style = AnsiColor::Yellow.on_default().bold();
@@ -33,6 +35,63 @@ pub fn retry(retry: &Retry) {
         eprint!("\r\x1b[2K");
     }
     warning(retry);
+}
+
+/// How often the time left before a rate limit resets is written outside a terminal.
+const PAUSE_INTERVAL: Duration = Duration::from_secs(600);
+
+/// Tells the waits for rate limits: why, until when, and the translations done and left. In a
+/// terminal the time left is then counted down on one line; elsewhere, it is told now and then.
+pub fn pauses() -> impl Fn(&Pause) + Send + Sync + 'static {
+    let terminal = io::stderr().is_terminal();
+    let told = Mutex::new(None);
+    move |pause| {
+        let Ok(mut told) = told.lock() else { return };
+        match pause_line(pause, terminal, &mut told) {
+            PauseLine::Start => {
+                if terminal {
+                    eprint!("\r\x1b[2K");
+                }
+                warning(pause);
+            }
+            PauseLine::Rewritten => eprint!("\r\x1b[2K{INFO}Paused{INFO:#}: {}", pause.status()),
+            PauseLine::Told => info(format!("Still paused by the rate limit: {}", pause.status())),
+            PauseLine::End => {
+                if terminal {
+                    eprint!("\r\x1b[2K");
+                }
+                info(format!("The wait is over: {}", pause.status()));
+            }
+            PauseLine::None => {}
+        }
+    }
+}
+
+/// What to write about a pause.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PauseLine {
+    Start,
+    Rewritten,
+    Told,
+    End,
+    None,
+}
+
+/// `told` holds the time left when a line was last written, `None` between two pauses.
+fn pause_line(pause: &Pause, terminal: bool, told: &mut Option<Duration>) -> PauseLine {
+    let line = match *told {
+        _ if pause.left.is_zero() => PauseLine::End,
+        None => PauseLine::Start,
+        Some(_) if terminal => PauseLine::Rewritten,
+        Some(last) if last.saturating_sub(pause.left) >= PAUSE_INTERVAL => PauseLine::Told,
+        Some(_) => PauseLine::None,
+    };
+    match line {
+        PauseLine::End => *told = None,
+        PauseLine::None => {}
+        _ => *told = Some(pause.left),
+    }
+    line
 }
 
 pub fn info(message: impl Display) {
@@ -229,6 +288,23 @@ fn plain_text(data: &serde_json::Value, indent: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_a_long_wait_without_flooding_the_logs() {
+        let lines = |terminal| {
+            let mut told = None;
+            let until = std::time::SystemTime::now() + Duration::from_secs(1_500);
+            (0..=1_500)
+                .rev()
+                .map(|left| Pause { reason: "limited".into(), left: Duration::from_secs(left), until, progress: None })
+                .map(|pause| (pause.left.as_secs(), pause_line(&pause, terminal, &mut told)))
+                .filter(|(_, line)| *line != PauseLine::None)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(lines(false), [(1_500, PauseLine::Start), (900, PauseLine::Told), (300, PauseLine::Told), (0, PauseLine::End)]);
+        let lines = lines(true);
+        assert_eq!((lines.len(), lines[1]), (1_501, (1_499, PauseLine::Rewritten)));
+    }
 
     #[test]
     fn formats_numbers() {

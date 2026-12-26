@@ -281,6 +281,7 @@ fn review_language(
     }
     let cached = verdicts.len();
     let mut progress = ReviewProgress { language: language.to_owned(), reviewed: cached, cached, total: pairs.len() };
+    chat.progress(progress.reviewed, progress.total);
     on_progress(&progress);
 
     let by_key: HashMap<&str, &Pair<'_>> = pairs.iter().map(|pair| (pair.key, pair)).collect();
@@ -311,6 +312,7 @@ fn review_language(
         }
         unreviewed.extend(remaining.iter().map(|key| (*key).to_owned()));
         progress.reviewed += batch.len() - remaining.len();
+        chat.progress(progress.reviewed, progress.total);
         on_progress(&progress);
     }
 
@@ -494,7 +496,7 @@ fn category_name(category: Category) -> String {
 /// that JSON at all; otherwise the verdict of each expected key answered with a valid score.
 /// Unknown keys are ignored, and a key answered twice keeps its first answer.
 fn parse_reviews<'k>(raw: &str, expected: &[&'k str]) -> Option<Vec<(&'k str, Verdict)>> {
-    let value: Value = serde_json::from_str(raw.trim()).ok()?;
+    let value: Value = serde_json::from_str(crate::translate::unfenced(raw)).ok()?;
     let reviews = match &value {
         Value::Array(reviews) => reviews,
         Value::Object(object) => object.get("reviews")?.as_array()?,

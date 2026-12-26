@@ -10,7 +10,7 @@ with one key.
 # .translify/config.yml
 ai:
   provider: openrouter
-  model: deepseek/deepseek-v4-flash
+  model: deepseek/deepseek-v4.1-flash
   temperature: 0
   batch_size: 50
   verify: false
@@ -28,16 +28,16 @@ export OPENROUTER_API_KEY=sk-or-...
 
 ## Models
 
-For translation, we recommend starting with `deepseek/deepseek-v4-flash`: it is
-optimized for efficient, high-throughput workloads and is currently one of the
-lowest-cost capable options in the OpenRouter catalog. Prices and routed
-providers can change, so check the live model page and validate quality against
-your own catalog.
+For translation, we recommend starting with `deepseek/deepseek-v4.1-flash`: it
+has a one-million-token context window and is currently one of the lowest-cost
+capable options in the OpenRouter catalog. Prices and routed providers can
+change, so check the live model page and validate quality against your own
+catalog.
 
 Use any model slug from the OpenRouter catalog:
 
 ```yaml
-model: deepseek/deepseek-v4-flash # recommended
+model: deepseek/deepseek-v4.1-flash # recommended
 # model: openai/gpt-5.6-luna
 # model: anthropic/claude-sonnet-4
 # model: google/gemini-2.5-flash
@@ -58,7 +58,7 @@ corrected before writing:
 ai:
   provider: openrouter
   verify: true
-  verify_model: deepseek/deepseek-v4-flash
+  verify_model: deepseek/deepseek-v4.1-flash
 ```
 
 If `verify_model` is omitted, Translify uses the same `model` for translation

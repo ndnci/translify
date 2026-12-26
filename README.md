@@ -38,7 +38,8 @@ library that renders them in the application.
   language as one catalog
 - **Detect** unused, missing, duplicate, and cross-locale inconsistent
   translation entries, plus hardcoded user-facing text
-- **Translate** automatically via AI providers (OpenAI or OpenRouter)
+- **Translate** automatically via AI: OpenAI, OpenRouter, or any service with an
+  OpenAI-compatible API, local models included
 - **Review** existing translations: an AI model scores them and suggests better
   ones, which you accept, edit or skip
 - **Edit and translate visually** in a local browser studio, or in the desktop
@@ -159,7 +160,7 @@ extraction:
 
 ai:
   provider: openrouter
-  model: deepseek/deepseek-v4-flash
+  model: deepseek/deepseek-v4.1-flash
 ```
 
 The schema line gives completion and validation in editors with a YAML language
@@ -224,8 +225,8 @@ Global options: `--cwd <DIR>`, `-c, --config <FILE>`, `-v, --verbose`,
 
 ## AI Translation
 
-Translify integrates with OpenAI and OpenRouter to translate missing keys and
-review existing translations:
+Translify uses OpenAI, OpenRouter or any OpenAI-compatible API to translate
+missing keys and review existing translations:
 
 ```bash
 translify translate --locale fr
@@ -234,10 +235,16 @@ translify review --lang fr
 
 Set `ai.provider` and `ai.model` in the configuration and the provider's API key
 (`OPENAI_API_KEY` or `OPENROUTER_API_KEY`) in the environment or `.env`. We
-recommend `deepseek/deepseek-v4-flash` through OpenRouter for the lowest-cost
+recommend `deepseek/deepseek-v4.1-flash` through OpenRouter for the lowest-cost
 default, or `gpt-5.6-luna` when calling OpenAI directly. Model prices change, so
 benchmark both against a representative translation catalog before
 standardizing.
+
+For another service, such as Vercel AI Gateway, LiteLLM, Ollama or DeepSeek, set
+`ai.base_url`: see
+[OpenAI-compatible providers](https://ndnci.github.io/translify/providers/openai-compatible).
+With a plan whose quota renews, `ai.wait_on_rate_limit` waits for it and goes
+on.
 
 See the
 [model and real-cost guide](https://ndnci.github.io/translify/guide/models) for
@@ -268,7 +275,7 @@ optional peers: only the adapter an application imports is required.
 - [x] AI review of existing translations
 - [x] Translation file sync
 - [x] Unused / missing / duplicate detection
-- [x] AI translation via OpenAI and OpenRouter
+- [x] AI translation via OpenAI, OpenRouter and compatible APIs
 - [x] Full audit command
 - [x] Vanilla JavaScript, React, Next.js, Vue, Svelte, Angular, and Solid
       runtimes
