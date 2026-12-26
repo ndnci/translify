@@ -14,9 +14,9 @@
     "@ndnci/translify": "workspace:*"
   },
   "devDependencies": {
-    "@tabler/icons-vue": "^3.57.0",
+    "@tabler/icons-vue": "^3.60.0",
     "vitepress": "^1.5.0",
     "vitest": "^2.1.8",
-    "vue": "^3.5.13"
+    "vue": "^3.5.48"
   }
 }
